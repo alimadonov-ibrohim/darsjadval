@@ -1,0 +1,12 @@
+{$DOMAIN} {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options SAMEORIGIN
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+
+    # /api yo'nalishlari frontend nginx orqali api konteyneriga o'tadi
+    reverse_proxy frontend:80
+}

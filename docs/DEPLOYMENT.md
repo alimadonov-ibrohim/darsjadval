@@ -42,30 +42,72 @@ npm run dev
 
 ## 2. Production (Docker + VPS + HTTPS)
 
-1. VPS ga `docker` va `docker compose` o'rnating.
-2. Loyihani ko'chiring, `.env` ni to'ldiring (`.env.example` asosida).
-3. `SECRET_KEY` ni tasodifiy generator bilan yarating:
-   `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-4. Postgres parolini `POSTGRES_PASSWORD` da belgilang.
-5. Jadvallarni yarating (bir marta):
+> Telegram Mini App faqat **HTTPS** manzilni qabul qiladi. Aiogram polling
+> serverless'da ishlamagani uchun bot **VPS da doimiy jarayon** sifatida ishlaydi.
+> Vercel'ga faqat statik frontendni qo'yish mumkin, lekin bu loyihada hamma
+> narsa bitta VPS da joylashtiriladi.
+
+1. VPS ga Docker va Compose o'rnating (Ubuntu misoli):
 
 ```bash
-docker compose run --rm api alembic upgrade head
-docker compose run --rm api python -m backend.seed
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER   # keyin chiqib, qayta kiring
 ```
 
-6. Xizmatlarni ishga tushiring:
+2. Reponi ko'chiring va `.env` yarating:
 
 ```bash
-docker compose up -d --build
+git clone https://github.com/alimadonov-ibrohim/darsjadval.git
+cd darsjadval
+cp .env.example .env
+nano .env
 ```
 
-7. HTTPS uchun nginx + Let's Encrypt (yoki Caddy) sozlang. `MINI_APP_URL`
-   va `CORS_ORIGINS` faqat HTTPS domenni ko'rsatishi shart.
+3. `.env` da quyidagilarni **albatta** o'zgartiring:
+
+```env
+BOT_TOKEN=<BotFather bergan token>
+ADMIN_IDS=<sizning Telegram ID>
+SECRET_KEY=<python -c "import secrets; print(secrets.token_urlsafe(48))" natijasi>
+POSTGRES_PASSWORD=<kuchli parol>
+DOMAIN=darsjadval.example.com
+MINI_APP_URL=https://darsjadval.example.com/
+CORS_ORIGINS=https://darsjadval.example.com
+```
+
+`DATABASE_URL` va `REDIS_URL` ni `.env` da yozish shart emas — Compose ularni
+konteyner ichi uchun o'zi o'rnatadi (`postgres:5432`, `redis:6379`).
+
+4. VPS firewall'da **80** va **443** portlarni oching. 8000/8080 faqat
+   `127.0.0.1` ga bog'langan — tashqaridan ko'rinmaydi.
+
+5. Hammasini ishga tushiring:
 
 ```bash
+docker compose --profile https up -d --build
+```
+
+`migrate` xizmati birinchi bo'lib `alembic upgrade head` va `python -m backend.seed`
+ni bajaradi; undan keyingina `api` va `bot` ishga tushadi. Caddy domen uchun
+Let's Encrypt sertifikatini o'zi oladi va yangilaydi.
+
+6. Tekshirish:
+
+```bash
+curl https://darsjadval.example.com/health
+docker compose ps
 docker compose logs -f api
 docker compose logs -f bot
+```
+
+Kundalik xabar faqat VPS ishlab turganida yuboriladi. Botni qayta ishga
+tushirish: `docker compose restart bot`.
+
+### HTTPS'siz lokal sinov
+
+```bash
+docker compose up -d --build     # --profile https siz
+# frontend: http://localhost:8080, API: http://localhost:8000/health
 ```
 
 ## 3. Test
