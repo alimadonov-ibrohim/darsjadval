@@ -1,0 +1,1 @@
+"""Migrationlar va baza vositalari."""

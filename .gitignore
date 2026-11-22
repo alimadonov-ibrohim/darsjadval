@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+data/
+imports/*.xlsx
+imports/*.xls
+imports/*.xlsm
+imports/debug/
+exports/*.xlsx
+logs/
+.pytest_cache/
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+*.db

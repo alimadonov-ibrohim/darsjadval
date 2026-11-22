@@ -1,0 +1,1 @@
+"""Ma'lumotlarga kirish qatlami."""
