@@ -183,26 +183,25 @@ async def _mark_schema_version() -> None:
 
 
 async def _migrate_class_names() -> None:
-    """9-C sinfini 9-D ga almashtirish (mavjud ma'lumotlar saqlanadi)."""
+    """Eski 9-D nomini 9-C ga almashtirish (mavjud ma'lumotlar saqlanadi)."""
     from sqlalchemy import text
 
     async with get_engine().begin() as connection:
-        old_id = await connection.scalar(text("select id from classes where name = '9-C' limit 1"))
+        old_id = await connection.scalar(text("select id from classes where name = '9-D' limit 1"))
         if old_id is None:
             return
-        new_id = await connection.scalar(text("select id from classes where name = '9-D' limit 1"))
+        new_id = await connection.scalar(text("select id from classes where name = '9-C' limit 1"))
         if new_id is not None and int(new_id) != int(old_id):
-            # 9-D allaqachon bor: foydalanuvchilarni unga o'tkazamiz.
+            # 9-C allaqachon bor: foydalanuvchilarni unga o'tkazamiz.
             await connection.execute(
-                text("update users set class_name = '9-D' where class_name = '9-C'")
+                text("update users set class_name = '9-C' where class_name = '9-D'")
             )
-            await connection.execute(text("delete from classes where id = :old"), {"old": old_id})
             return
         await connection.execute(
-            text("update classes set name = '9-D', letter = 'D' where id = :old"), {"old": old_id}
+            text("update classes set name = '9-C', letter = 'C' where id = :old"), {"old": old_id}
         )
         await connection.execute(
-            text("update users set class_name = '9-D' where class_name = '9-C'")
+            text("update users set class_name = '9-C' where class_name = '9-D'")
         )
 
 
