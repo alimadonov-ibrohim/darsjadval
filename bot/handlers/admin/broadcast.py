@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.text import esc
 from backend.app.repositories.misc import add_delivery_log
 from backend.app.repositories.users import list_users
+from backend.app.services.ai_check import check as ai_check
 from backend.app.services.announcements import AnnouncementService
 from backend.app.services.classes import ClassService
 
@@ -44,9 +45,16 @@ async def _confirm_target(
     target: Message | CallbackQuery, state: FSMContext, audience: str
 ) -> None:
     await state.update_data(audience=audience)
+    data = await state.get_data()
+    ai_note = await ai_check(
+        "broadcast",
+        {"text": str(data.get("text") or ""), "school": settings.school_name, "audience": audience},
+    )
+    note = ai_note.note()
     await answer(
         target,
-        f"📣 <b>E'lon tasdiqi</b>\n\nAuditoriya: {esc(audience)}\n\nYuborishni tasdiqlaysizmi?",
+        f"📣 <b>E'lon tasdiqi</b>\n\nAuditoriya: {esc(audience)}\n\nYuborishni tasdiqlaysizmi?"
+        + (f"\n\n{note}" if note else ""),
         reply_markup=yes_no_keyboard("✅ Yuborish", "✏️ Qayta tanlash", value="broadcast_send"),
     )
 

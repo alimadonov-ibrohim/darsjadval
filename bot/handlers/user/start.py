@@ -21,14 +21,20 @@ from ...core.config import settings
 from ...keyboards.callbacks import ConfirmCb, RegCb
 from ...keyboards.inline import confirm_keyboard, grades_keyboard, letters_keyboard
 from ...states.registration import Registration
-from ...utils.helpers import answer, current_user, show_main_menu
+from ...utils.helpers import (
+    answer,
+    current_user,
+    school_name,
+    show_main_menu,
+    sync_emaktab_menu_button,
+)
 
 log = logging.getLogger(__name__)
 router = Router(name="user-start")
 
 GREETING = (
     "Assalomu alaykum! 👋\n"
-    "DarsJadval botiga xush kelibsiz!\n\n"
+    f"🏫 <b>{school_name()}</b> — DarsJadval botiga xush kelibsiz!\n\n"
     "Iltimos, ismingizni kiriting."
 )
 ASK_LAST_NAME = "Familiyangizni kiriting."
@@ -85,6 +91,7 @@ async def _finish_letter(
 @router.message(CommandStart())
 async def cmd_start(message: Message, session: AsyncSession, state: FSMContext) -> None:
     await state.clear()
+    await sync_emaktab_menu_button(message)
     user = await current_user(message, session)
     if user is not None:
         if user.is_blocked:
@@ -250,6 +257,7 @@ async def confirm_yes(callback: CallbackQuery, session: AsyncSession, state: FSM
         await answer(callback, f"⚠️ {esc(exc.message)}\n\nQaytadan /start bilan urinib ko'ring.")
         return
     await state.clear()
+    await sync_emaktab_menu_button(callback)
     log.info("Yangi foydalanuvchi: %s (%s)", user.telegram_id, user.class_name)
     await show_main_menu(callback, user, welcome=True)
 

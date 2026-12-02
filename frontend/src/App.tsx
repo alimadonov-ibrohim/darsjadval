@@ -8,12 +8,14 @@ import Home from './pages/Home';
 import Homework from './pages/Homework';
 import Profile from './pages/Profile';
 import Schedule from './pages/Schedule';
+import Quiz from './pages/Quiz';
 
 const PAGE_TITLES: Record<Tab, string> = {
   home: 'Bosh sahifa',
   schedule: 'Dars jadvali',
   grades: 'Baholar',
   homework: 'Uy vazifalari',
+  tests: 'AI testlar',
   profile: 'Profil',
 };
 
@@ -26,26 +28,36 @@ export default function App() {
 
   if (auth.status === 'error' || !auth.user) {
     const registrationRequired = auth.isRegistrationRequired;
+    const telegramRequired = auth.isTelegramRequired;
+    const showBotLink = (registrationRequired || telegramRequired) && auth.botUrl;
     return (
       <div className="flex min-h-screen items-center justify-center bg-base px-6">
         <div className="w-full max-w-sm rounded-2xl bg-card p-6 text-center shadow-xl">
           <span className="text-4xl" aria-hidden="true">
-            {registrationRequired ? '🤖' : '⚠️'}
+            {registrationRequired ? '🤖' : telegramRequired ? '📱' : '⚠️'}
           </span>
           <h1 className="mt-4 text-lg font-semibold text-white">
-            {registrationRequired ? "Botda ro'yxatdan o'ting" : 'Kirishda xatolik'}
+            {registrationRequired
+              ? "Botda ro'yxatdan o'ting"
+              : telegramRequired
+                ? 'Telegram ichida oching'
+                : 'Kirishda xatolik'}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">
-            {registrationRequired ? auth.registrationMessage : (auth.error?.message ?? 'Noma\'lum xatolik.')}
+            {registrationRequired
+              ? auth.registrationMessage
+              : telegramRequired
+                ? 'Bu mini app faqat Telegram ichida ishlaydi. Quyidagi tugma orqali botni ochib, “Dars jadvali”ni tanlang.'
+                : (auth.error?.message ?? 'Noma\'lum xatolik.')}
           </p>
-          {registrationRequired && auth.botUrl && (
+          {showBotLink && auth.botUrl && (
             <a
               href={auth.botUrl}
               target="_blank"
               rel="noreferrer"
               className="mt-5 block w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-blue-500"
             >
-              Botga o'tish
+              {telegramRequired ? 'Bot orqali ochish' : "Botga o'tish"}
             </a>
           )}
           <button
@@ -98,6 +110,7 @@ export default function App() {
         {activeTab === 'schedule' && <Schedule />}
         {activeTab === 'grades' && <Grades />}
         {activeTab === 'homework' && <Homework />}
+        {activeTab === 'tests' && <Quiz />}
         {activeTab === 'profile' && <Profile user={user} />}
       </main>
 

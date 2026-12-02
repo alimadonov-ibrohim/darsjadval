@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.text import esc
 from backend.app.db.seed import DEFAULT_BELLS
 from backend.app.repositories import schedules as slot_repo
+from backend.app.services.ai_check import check as ai_check
 from backend.app.services.schedule import ScheduleService
 
 from ...core.config import settings
@@ -166,10 +167,21 @@ async def bell_break_after(message: Message, state: FSMContext) -> None:
     await state.update_data(break_after=pause)
     data = await state.get_data()
     period = int(data["period"])
+    ai_note = await ai_check(
+        "bell",
+        {
+            "period": period,
+            "start_time": data["start_time"],
+            "end_time": data["end_time"],
+            "break_after_minutes": pause,
+        },
+    )
+    note = ai_note.note()
     await answer(
         message,
         f"✅ <b>{period}-dars</b>: {esc(data['start_time'])} – {esc(data['end_time'])}, "
-        f"tanaffus {pause} daqiqa.\n\nSaqlashni tasdiqlaysizmi?",
+        f"tanaffus {pause} daqiqa.\n\nSaqlashni tasdiqlaysizmi?"
+        + (f"\n\n{note}" if note else ""),
         reply_markup=yes_no_keyboard("✅ Saqlash", "✏️ Qayta kiritish", value=f"bell:{period}"),
     )
 

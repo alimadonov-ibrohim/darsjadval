@@ -8,7 +8,7 @@ from datetime import time
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.constants import GRADES, LETTERS, normalize_class_name
+from ..core.constants import GRADES, letters_for_grade, normalize_class_name
 from .models import BellSchedule, SchoolClass
 
 log = logging.getLogger(__name__)
@@ -27,7 +27,7 @@ async def seed_classes(session: AsyncSession) -> int:
     existing = set((await session.scalars(select(SchoolClass.name))).all())
     created = 0
     for grade in GRADES:
-        for letter in LETTERS:
+        for letter in letters_for_grade(grade):
             name = normalize_class_name(grade, letter)
             if name in existing:
                 continue

@@ -22,6 +22,7 @@ async def session() -> AsyncGenerator:
         connect_args={"check_same_thread": False},
     )
     db_session.set_engine(engine)
+    db_session._schema_ready = False
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)

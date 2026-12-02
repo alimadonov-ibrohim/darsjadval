@@ -15,6 +15,7 @@ from backend.app.core.constants import DAYS_UZ
 from backend.app.core.text import esc
 from backend.app.db.models import ScheduleSlot
 from backend.app.repositories import schedules as slot_repo
+from backend.app.services.ai_check import check as ai_check
 from backend.app.services.classes import ClassService
 from backend.app.services.schedule import ScheduleService
 
@@ -458,6 +459,22 @@ async def fsm_end_time(message: Message, state: FSMContext) -> None:
         f"{esc(data.get('end_time') or 'standart vaqt')}",
         f"📅 {esc(data['class_name'])} · {esc(DAYS_UZ[int(data['day'])])} · {data['period']}-dars",
     ]
+    ai_note = await ai_check(
+        "schedule_slot",
+        {
+            "class": data.get("class_name"),
+            "day": DAYS_UZ[int(data["day"])],
+            "period": data.get("period"),
+            "subject": data.get("subject"),
+            "teacher": data.get("teacher"),
+            "room": data.get("room"),
+            "start_time": data.get("start_time"),
+            "end_time": data.get("end_time"),
+        },
+    )
+    note = ai_note.note()
+    if note:
+        lines.extend(["", note])
     await answer(message, "\n".join(lines), reply_markup=confirm_keyboard("schedule_save", "schedule_restart"))
 
 

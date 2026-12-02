@@ -8,7 +8,7 @@ from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.core.constants import GRADES, LETTERS, parse_class_name
+from backend.app.core.constants import GRADES, letters_for_grade, parse_class_name
 from backend.app.core.text import esc
 from backend.app.db.seed import DEFAULT_BELLS
 from backend.app.repositories.misc import get_setting, set_setting
@@ -84,7 +84,7 @@ def _create_grade_keyboard():
 
 def _create_letter_keyboard(grade: int):
     builder = InlineKeyboardBuilder()
-    for letter in LETTERS:
+    for letter in letters_for_grade(grade):
         builder.button(
             text=f"{grade}-{letter}",
             callback_data=AdminCb(section="classes", action="create", value=f"{grade}-{letter}").pack(),

@@ -17,6 +17,7 @@ from backend.app.core.text import esc
 from backend.app.repositories.misc import create_import_history, get_import_history
 from backend.app.services.classes import ClassService
 from backend.app.services.exports import sample_workbook
+from backend.app.services.ai_check import check as ai_check
 from backend.app.services.imports import ImportIssue, ImportPreview, commit_import, parse_excel
 
 from ...core.config import settings
@@ -24,7 +25,7 @@ from ...core.constants import BTN_ADMIN_EXCEL, BTN_CANCEL
 from ...keyboards.callbacks import AdminCb, ClassCb, ConfirmCb, NavCb
 from ...keyboards.inline import class_picker, confirm_keyboard
 from ...keyboards.reply import simple_keyboard
-from ...utils.helpers import answer, require_admin
+from ...utils.helpers import answer, require_admin, school_name
 
 router = Router(name="admin-excel")
 
@@ -295,6 +296,9 @@ async def _process_file(
     except Exception as exc:
         await answer(message, f"⚠️ Fayl tahlil qilinmadi: {esc(exc)}")
         return
+    ai_result = await ai_check("excel_import", preview.as_dict())
+    for issue in ai_result.issues:
+        preview.warnings.append(ImportIssue(0, f"🤖 {issue.message}", "warning"))
     history = await create_import_history(
         session,
         admin_id=message.from_user.id,
@@ -387,7 +391,8 @@ async def excel_confirm(
     await state.clear()
     await answer(
         callback,
-        "✅ <b>Import tugallandi</b>\n\n"
+        "✅ <b>Import tugallandi</b>\n"
+        f"🏫 {school_name()}\n\n"
         f"Qo'shildi: {stats['added']} · o'chirildi: {stats['deleted']} · "
         f"sinflar: {stats['classes']} · xatolar: {stats['errors']}",
     )

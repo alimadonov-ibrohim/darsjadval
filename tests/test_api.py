@@ -6,11 +6,14 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import datetime
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from openpyxl import Workbook
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.deps import current_settings
@@ -88,13 +91,33 @@ async def test_auth_and_profile(api, session) -> None:
     assert me.json()["emaktab_connected"] is False
 
 
+async def test_auth_without_init_data_is_friendly_error(api) -> None:
+    client, _ = api
+    for payload in ({}, {"initData": ""}):
+        response = await client.post("/api/v1/auth/telegram", json=payload)
+        assert response.status_code == 401, response.text
+        assert response.json()["error"]["code"] == "TELEGRAM_REQUIRED"
+
+
 async def test_schedule_scoped_to_own_class(api, session) -> None:
     from backend.app.services.imports import commit_import, parse_text
 
-    client, _ = api
+    client, settings = api
     await register(session, STUDENT_ID, class_name="7-A")
     await register(session, 2002, class_name="7-B", first_name="Vali")
-    preview = parse_text("Sinf: 7-A\nDushanba:\n1. Matematika — 08:00\n\nSinf: 7-B\nDushanba:\n1. Fizika — 08:00\n")
+    from backend.app.core.constants import DAYS_UZ
+
+    today_index = datetime.now(ZoneInfo(settings.timezone)).isoweekday()
+    today_name = DAYS_UZ.get(today_index, "")
+    extra_day = (
+        f"{today_name}:\n1. Matematika — 08:00\n"
+        if today_name and today_name != "Dushanba"
+        else ""
+    )
+    preview = parse_text(
+        f"Sinf: 7-A\nDushanba:\n1. Matematika — 08:00\n{extra_day}\n"
+        "Sinf: 7-B\nDushanba:\n1. Fizika — 08:00\n"
+    )
     await commit_import(session, preview, admin_id=ADMIN_ID)
     await session.commit()
     token = await auth(client, STUDENT_ID)
@@ -109,7 +132,11 @@ async def test_schedule_scoped_to_own_class(api, session) -> None:
 
     today = await client.get("/api/v1/schedule/today", headers=headers)
     assert today.status_code == 200
-    assert today.json()["lessons"] == []  # yakshanba kuni dars yo'q
+    # Yakshanba dam olish kuni; boshqa kunlar uchun dars qo'shildi.
+    if today_index == 7:
+        assert today.json()["lessons"] == []
+    else:
+        assert [item["subject"] for item in today.json()["lessons"]] == ["Matematika"]
 
     other_token = await auth(client, 2002)
     other = await client.get("/api/v1/schedule/week", headers=auth_header(other_token))
@@ -235,3 +262,49 @@ async def test_class_change_request(api, session) -> None:
     assert item.status == "approved"
     me = await client.get("/api/v1/me", headers=auth_header(token))
     assert me.json()["class_name"] == "8-A"
+
+
+async def test_quiz_api_hides_answers_until_submit(api, session) -> None:
+    from backend.app.db.models import Quiz, SchoolClass
+
+    client, _ = api
+    await register(session, STUDENT_ID, class_name="7-A")
+    school_class = await session.scalar(select(SchoolClass).where(SchoolClass.name == "7-A"))
+    assert school_class is not None
+    quiz = Quiz(
+        class_id=school_class.id,
+        subject_name="Matematika",
+        title="Matematika — AI test",
+        status="ready",
+        questions=[
+            {
+                "question": "2 + 2 = ?",
+                "options": ["3", "4", "5", "6"],
+                "answer": 1,
+                "explanation": "To'rt",
+            }
+        ],
+        source="Matematika (umumiy)",
+    )
+    session.add(quiz)
+    await session.commit()
+
+    token = await auth(client, STUDENT_ID)
+    headers = auth_header(token)
+
+    listed = await client.get("/api/v1/quiz/list", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["subject"] == "Matematika"
+
+    detail = await client.get(f"/api/v1/quiz/{quiz.id}", headers=headers)
+    assert detail.status_code == 200
+    question = detail.json()["questions"][0]
+    assert question["options"] == ["3", "4", "5", "6"]
+    assert "answer" not in question and "explanation" not in question
+
+    submitted = await client.post(
+        f"/api/v1/quiz/{quiz.id}/submit", json={"answers": {"0": 1}}, headers=headers
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["score"] == 1
+    assert submitted.json()["total"] == 1

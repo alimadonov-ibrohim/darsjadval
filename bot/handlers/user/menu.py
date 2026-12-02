@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from aiogram import F, Router
 from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.db.models import User
 
 from ...core.config import settings
-from ...core.constants import BTN_BACK, BTN_HELP, BTN_MAIN, BTN_MINIAPP
+from ...core.constants import BTN_BACK, BTN_EMAKTAB, BTN_HELP, BTN_MAIN, BTN_MINIAPP
 from ...keyboards.callbacks import NavCb
 from ...utils.helpers import answer, current_user, show_help, show_main_menu
 
@@ -54,8 +55,25 @@ async def mini_app(message: Message) -> None:
     )
 
 
+@router.message(F.text == BTN_EMAKTAB)
+async def emaktab_app(message: Message) -> None:
+    url = settings.emaktab_mini_app_url.strip() or "https://emaktab.uz"
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🏫 eMaktabga kirish", web_app=WebAppInfo(url=url))]
+        ]
+    )
+    await answer(
+        message,
+        "🏫 <b>eMaktab kirish</b>\n\nTizimga kirish uchun tugmani bosing:",
+        reply_markup=keyboard,
+    )
+
+
 @router.message(F.text.in_((BTN_MAIN, BTN_BACK)))
-async def main_menu_button(message: Message, session: AsyncSession) -> None:
+async def main_menu_button(message: Message, session: AsyncSession, state: FSMContext) -> None:
+    # Asosiy menyuga qaytish har qanday FSM holatini (jumladan AI suhbatini) tugatadi.
+    await state.clear()
     await _go_main(message, session)
 
 

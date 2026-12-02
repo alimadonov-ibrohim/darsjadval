@@ -3,6 +3,12 @@
 from aiogram.fsm.state import State, StatesGroup
 
 
+class AIChat(StatesGroup):
+    """«🤖 AI tekshiruv» bosilgandan keyingi suhbat holati."""
+
+    waiting = State()
+
+
 class AddSchedule(StatesGroup):
     subject = State()
     teacher = State()
@@ -34,3 +40,23 @@ class SettingsEdit(StatesGroup):
 
 class ChangeReview(StatesGroup):
     note = State()
+
+
+class GradeImport(StatesGroup):
+    class_name = State()
+    subject = State()
+    value = State()
+    grade_date = State()
+
+
+class HomeworkImport(StatesGroup):
+    class_name = State()
+    subject = State()
+    title = State()
+    due_date = State()
+    description = State()
+
+
+class ClassEdit(StatesGroup):
+    new_name = State()
+    find = State()

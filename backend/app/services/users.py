@@ -106,6 +106,23 @@ class UserService:
         return await UserService.to_dto(session, user)
 
     @staticmethod
+    async def update_profile(
+        session: AsyncSession,
+        user: User,
+        *,
+        first_name: str | None = None,
+        last_name: str | None = None,
+    ) -> User:
+        """Foydalanuvchi o'z ismi/familiyasini tahrirlaganda."""
+        if first_name is not None:
+            user.first_name = UserService.validate_name(first_name, "Ism")
+        if last_name is not None:
+            user.last_name = UserService.validate_name(last_name, "Familiya")
+        user.last_active_at = utcnow()
+        await session.flush()
+        return user
+
+    @staticmethod
     async def set_reminders(session: AsyncSession, user: User, enabled: bool, minutes: int | None = None) -> None:
         if minutes is not None and minutes not in (5, 10, 15):
             raise ValidationAppError("Eslatma vaqti 5, 10 yoki 15 daqiqa bo'lishi kerak")

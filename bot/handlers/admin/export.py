@@ -17,7 +17,7 @@ from ...core.config import settings
 from ...core.constants import BTN_ADMIN_EXPORT
 from ...keyboards.callbacks import AdminCb, ClassCb, NavCb
 from ...keyboards.inline import class_picker, export_keyboard
-from ...utils.helpers import answer, require_admin
+from ...utils.helpers import answer, require_admin, school_name
 
 router = Router(name="admin-export")
 
@@ -59,14 +59,22 @@ async def _send_document(
 async def export_menu(message: Message, session: AsyncSession) -> None:
     if await require_admin(message, session, settings) is None:
         return
-    await answer(message, "📤 <b>Eksport</b>\n\nNima eksport qilmoqchisiz?", reply_markup=export_keyboard())
+    await answer(
+        message,
+        f"🏫 <b>{school_name()}</b>\n📤 <b>Eksport</b>\n\nNima eksport qilmoqchisiz?",
+        reply_markup=export_keyboard(),
+    )
 
 
 @router.callback_query(NavCb.filter(F.action == "export"))
 async def export_back(callback: CallbackQuery, session: AsyncSession) -> None:
     if await require_admin(callback, session, settings) is None:
         return
-    await answer(callback, "📤 <b>Eksport</b>\n\nNima eksport qilmoqchisiz?", reply_markup=export_keyboard())
+    await answer(
+        callback,
+        f"🏫 <b>{school_name()}</b>\n📤 <b>Eksport</b>\n\nNima eksport qilmoqchisiz?",
+        reply_markup=export_keyboard(),
+    )
 
 
 @router.callback_query(AdminCb.filter((F.section == "export") & (F.action == "all")))
@@ -74,7 +82,7 @@ async def export_all_handler(callback: CallbackQuery, session: AsyncSession) -> 
     if await require_admin(callback, session, settings) is None:
         return
     data = await export_all(session, await _bells_map(session))
-    await answer(callback, "✅ Barcha jadval tayyor.")
+    await answer(callback, f"✅ Barcha jadval tayyor.\n🏫 {school_name()}")
     await _send_document(callback, data, "dars-jadvali-hammasi.xlsx")
 
 
@@ -115,7 +123,10 @@ async def export_day_action(
         await answer(callback, "⚠️ Noto'g'ri kun.")
         return
     data = await export_day(session, class_name, day, await _bells_map(session))
-    await answer(callback, f"✅ {esc(class_name)} · {esc(DAYS_UZ.get(day, str(day)))} jadvali tayyor.")
+    await answer(
+        callback,
+        f"✅ {esc(class_name)} · {esc(DAYS_UZ.get(day, str(day)))} jadvali tayyor.\n🏫 {school_name()}",
+    )
     await _send_document(callback, data, f"jadval-{class_name}-{day}-kun.xlsx")
 
 
@@ -127,7 +138,7 @@ async def export_one_class(
         return
     class_name = callback_data.value
     data = await export_class(session, class_name, await _bells_map(session))
-    await answer(callback, f"✅ {esc(class_name)} jadvali tayyor.")
+    await answer(callback, f"✅ {esc(class_name)} jadvali tayyor.\n🏫 {school_name()}")
     await _send_document(callback, data, f"jadval-{class_name}.xlsx")
 
 

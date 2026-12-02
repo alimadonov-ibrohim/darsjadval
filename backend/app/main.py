@@ -27,13 +27,9 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     setup_logging(settings.log_level)
     db_session.init_engine(settings.database_url)
-    if settings.is_sqlite:
-        # Lokal dev/test uchun avtomatik jadvallar; production'da Alembic.
-        from .db.seed import seed_all
-
-        await db_session.create_all()
-        async with db_session.session_scope() as session:
-            await seed_all(session)
+    if settings.is_sqlite or settings.auto_create_schema:
+        # Lokal dev/test va serverless uchun avtomatik jadvallar; VPS'da Alembic.
+        await db_session.ensure_schema()
     log.info("FastAPI tayyor: %s", settings.database_url.split("@")[-1])
     yield
     await db_session.dispose_engine()

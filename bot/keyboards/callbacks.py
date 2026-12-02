@@ -30,3 +30,9 @@ class AdminCb(CallbackData, prefix="adm"):
 class ConfirmCb(CallbackData, prefix="cfm"):
     action: str
     value: str = ""
+
+
+class QuizCb(CallbackData, prefix="quiz"):
+    action: str
+    quiz_id: int = 0
+    value: str = ""

@@ -10,12 +10,12 @@ from backend.app.services.announcements import AnnouncementService
 
 from ...core.constants import BTN_ANNOUNCEMENTS
 from ...keyboards.callbacks import NavCb
-from ...utils.helpers import answer, current_user
+from ...utils.helpers import answer, current_user, school_name
 
 router = Router(name="user-announcements")
 
 MAX_LENGTH = 3600
-HEADER = "📢 <b>E'LONLAR</b>\n\n"
+HEADER = f"🏫 <b>{school_name()}</b>\n📢 <b>E'LONLAR</b>\n\n"
 
 
 async def _show_announcements(target: Message | CallbackQuery, session: AsyncSession) -> None:

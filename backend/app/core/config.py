@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     # NoDecode: ".env" dagi "1,2,3" kabi qiymatlar JSON emas, validatorga xom satr sifatida yetib kelsin
     admin_ids: Annotated[frozenset[int], NoDecode] = frozenset()
     mini_app_url: str = ""
+    # Telegram menyusidagi «emaktab kirish» Mini App manzili.
+    emaktab_mini_app_url: str = "https://emaktab.uz"
 
     secret_key: str = "dev-only-secret-change-in-production"
     database_url: str = f"sqlite+aiosqlite:///{ROOT / 'data' / 'darsjadval.db'}"
@@ -56,6 +58,16 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     session_ttl_hours: int = 12
 
+    # --- Serverless (Vercel) sozlamalari ---
+    # Telegram webhook chaqiruvini tasdiqlash uchun maxfiy token.
+    webhook_secret: str = ""
+    # FSM holatlarini bazada saqlash: serverless'da MemoryStorage ishlamaydi.
+    use_db_fsm_storage: bool = False
+    # Eslatma va kundalik xabar fon vazifasi faqat doimiy ishlaydigan jarayonda ishlaydi.
+    enable_notifier: bool = True
+    # Vercel'da migration o'rniga birinchi ishga tushirishda jadvallarni yaratish.
+    auto_create_schema: bool = False
+
     reminder_check_seconds: int = 30
     reminder_offsets: Annotated[tuple[int, ...], NoDecode] = (5, 10, 15)
     default_reminder_minutes: int = 10
@@ -64,7 +76,8 @@ class Settings(BaseSettings):
     daily_digest_enabled: bool = True
     daily_digest_hour: int = 6
     daily_digest_minute: int = 0
-    daily_digest_window_minutes: int = 60  # bot kech ishga tushsa ham 06:00–07:00 orasida yuboradi
+    # Cron 06:00 da ishga tushadi; kichik zaxira faqat Vercel bir necha daqiqa kechiksa uchun.
+    daily_digest_window_minutes: int = 10
 
     max_upload_mb: int = 20
 
@@ -72,7 +85,26 @@ class Settings(BaseSettings):
     emaktab_api_base: str = ""
     emaktab_client_id: str = ""
 
-    school_name: str = "Maktab"
+    school_name: str = "20-maktab"
+
+    # Gemini AI admin tekshiruvlari uchun ixtiyoriy yordamchi qatlam.
+    # Kalit bo'lmasa barcha AI tekshiruvlari jimjit o'chiriladi (fail-open).
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    # 3.8-flash ba'zan 503 qaytaradi, shuning uchun ishonchli model ikkinchi navbatda.
+    gemini_fallback_models: str = "gemini-flash-lite-latest,gemini-3.8-flash"
+    gemini_check_enabled: bool = True
+    # Flash modellar odatda 4-7 s javob beradi: 3 s lik cheklov har doim fail-open edi.
+    gemini_timeout_seconds: float = 12.0
+    gemini_total_seconds: float = 18.0
+
+    # AI testlar (cron/admin tugmasi orqali tayyorlanadi).
+    quiz_enabled: bool = True
+    quiz_questions: int = 10
+    quiz_timeout_seconds: float = 12.0
+    quiz_total_seconds: float = 14.0
+    # Bitta serverless chaqiruvida (maxDuration=30) testlarga ajratilgan vaqt.
+    quiz_batch_seconds: float = 24.0
 
     @field_validator("admin_ids", mode="before")
     @classmethod

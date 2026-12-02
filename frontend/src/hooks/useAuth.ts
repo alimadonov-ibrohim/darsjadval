@@ -9,6 +9,7 @@ export interface AuthState {
   user: User | null;
   error: ApiError | null;
   isRegistrationRequired: boolean;
+  isTelegramRequired: boolean;
   registrationMessage: string;
   botUrl: string | null;
   retry: () => void;
@@ -62,6 +63,7 @@ export function useAuth(): AuthState {
     user,
     error,
     isRegistrationRequired: error?.code === 'REGISTRATION_REQUIRED',
+    isTelegramRequired: error?.code === 'TELEGRAM_REQUIRED',
     registrationMessage: REGISTRATION_MESSAGE,
     botUrl: getBotUrl(),
     retry,

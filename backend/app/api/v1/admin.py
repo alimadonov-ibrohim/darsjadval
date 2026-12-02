@@ -6,11 +6,12 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...api.deps import current_settings, require_admin
+from ...api.deps import current_settings, current_user, require_admin
 from ...core.config import Settings
-from ...core.errors import ValidationAppError
+from ...core.errors import NotFoundAppError, ValidationAppError
 from ...db.models import User
 from ...db.session import get_db
+from ...repositories import classes as class_repo
 from ...repositories import misc as misc_repo
 from ...schemas.admin import (
     AnnouncementCreate,
@@ -18,13 +19,18 @@ from ...schemas.admin import (
     ClassChangeReview,
     ClassCreateRequest,
     ClassToggleRequest,
+    GradeImportRequest,
+    HomeworkImportRequest,
     ImportCommitRequest,
     SettingRequest,
 )
+from ...schemas.quiz import QuizGenerateRequest
 from ...schemas.common import OkResponse
 from ...services import exports, imports
 from ...services.announcements import AnnouncementService
 from ...services.classes import ClassService
+from ...services.emaktab import EmaktabService
+from ...services.quiz import QuizService
 from ...services.schedule import ScheduleService
 from ...services.users import UserService
 
@@ -47,10 +53,77 @@ async def create_class(
 
 
 @router.patch("/classes/{class_id}", response_model=OkResponse)
-async def toggle_class(class_id: int, body: ClassToggleRequest, db: AsyncSession = Depends(get_db)) -> OkResponse:
-    if await ClassService.toggle(db, class_id, body.is_active) is None:
+async def update_class(class_id: int, body: ClassToggleRequest, db: AsyncSession = Depends(get_db)) -> OkResponse:
+    if body.name:
+        await ClassService.rename(db, class_id, body.name)
+    if body.is_active is not None and await ClassService.toggle(db, class_id, body.is_active) is None:
         raise ValidationAppError("Sinf topilmadi")
     return OkResponse()
+
+
+@router.delete("/classes/{class_id}", response_model=OkResponse)
+async def delete_class(class_id: int, db: AsyncSession = Depends(get_db)) -> OkResponse:
+    await ClassService.delete(db, class_id)
+    return OkResponse()
+
+
+@router.post("/grades", response_model=OkResponse)
+async def import_grade(body: GradeImportRequest, db: AsyncSession = Depends(get_db)) -> OkResponse:
+    await EmaktabService.import_grade(
+        db,
+        class_name=body.class_name,
+        subject=body.subject,
+        value=body.value,
+        grade_date=body.grade_date,
+        quarter=body.quarter,
+        kind=body.kind,
+    )
+    return OkResponse()
+
+
+@router.post("/homework", response_model=OkResponse)
+async def import_homework(body: HomeworkImportRequest, db: AsyncSession = Depends(get_db)) -> OkResponse:
+    await EmaktabService.import_homework(
+        db,
+        class_name=body.class_name,
+        subject=body.subject,
+        title=body.title,
+        description=body.description,
+        due_date=body.due_date,
+    )
+    return OkResponse()
+
+
+@router.post("/quiz/generate")
+async def generate_quiz(
+    body: QuizGenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(current_user),
+) -> dict:
+    school_class = await class_repo.get_by_name(db, body.class_name)
+    if school_class is None:
+        raise NotFoundAppError("Sinf topilmadi")
+    created = await QuizService.queue_for_class(
+        db,
+        class_id=school_class.id,
+        admin_id=admin.telegram_id if admin else None,
+        subjects=body.subjects,
+    )
+    return {"queued": len(created), "subjects": [item.subject_name for item in created]}
+
+
+@router.get("/quiz/status")
+async def quiz_status(class_name: str, db: AsyncSession = Depends(get_db)) -> dict:
+    school_class = await class_repo.get_by_name(db, class_name)
+    if school_class is None:
+        raise NotFoundAppError("Sinf topilmadi")
+    items = await QuizService.ready_for_class(db, school_class.id)
+    return {
+        "ready": [
+            {"id": item.id, "subject": item.subject_name, "questions": len(item.questions or [])}
+            for item in items
+        ]
+    }
 
 
 @router.get("/users")

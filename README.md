@@ -41,6 +41,30 @@ To'liq qo'llanma: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), arxitektura:
    tasdiq → PostgreSQL. Eski slotlar faqat tegishli sinf/kunlarda almashtiriladi.
 5. Mini App `/api/v1` orqali jadvalni oladi; `initData` backendda HMAC tekshiriladi.
 
+## AI imkoniyatlari (Gemini)
+
+`.env` da `GEMINI_API_KEY` bo'lsa, ikki bo'lim ishga tushadi:
+
+- **🤖 AI tekshiruv** (admin menyusi) — jadval, qo'ng'iroqlar, sinflar, e'lonlar
+  va foydalanuvchilar statistikasini Gemini bilan tekshirib, xatoliklarni
+  xabar qiladi. Asosiy validatsiya o'zgarishsiz; AI xatoligi import/jadval
+  o'zgarishlarini buzmaydi (fail-open). Kalit yo'q yoki so'rov vaqt tugatsa,
+  sababi aniq ko'rsatiladi. Tugmani bosgandan keyin **suhbat rejimi** ochiladi:
+  yozgan savolingiz maktab ma'lumotlari va oldingi javoblar bilan birga
+  Gemini'ga yuboriladi va o'zbek tilida javob qaytaradi. «❌ Bekor qilish» yoki
+  «🏠 Asosiy menyu» bilan chiqish mumkin.
+- **🤖 AI test yaratish** (admin) + **📝 Testlarim** (o'quvchi, Mini App'da
+  «Testlar») — sinf fanlari va o'tilgan mavzular bo'yicha 10 savollik test
+  yaratiladi. Navbatdagi testlar darhol (admin tugmasi) yoki
+  `/api/cron/quiz` orqali tayyorlanadi. Uchinchi navbatdagi javob xato bo'lsa,
+  test keyingi urinishda qayta sinab ko'riladi.
+
+Sozlamalar: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_TIMEOUT_SECONDS`,
+`GEMINI_TOTAL_SECONDS`, `QUIZ_ENABLED`, `QUIZ_QUESTIONS`, `QUIZ_TIMEOUT_SECONDS`,
+`QUIZ_TOTAL_SECONDS`, `QUIZ_BATCH_SECONDS`. Vaqt cheklovlari serverless
+`maxDuration=30` ga mos qilingan. Kalit faqat so'rov sarlavhasida yuboriladi,
+URL va loglarga tushmaydi.
+
 ## eMaktab haqida
 
 Rasmiy eMaktab API hujjatlari tasdiqlanmaganligi sababli **integratsiya hozircha

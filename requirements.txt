@@ -4,6 +4,8 @@ uvicorn[standard]>=0.30
 pydantic>=2.9
 pydantic-settings>=2.5
 SQLAlchemy>=2.0.30,<3
+# SQLAlchemy async (create_async_engine) uchun shart — Vercel bundle'ida avtomatik kelmaydi
+greenlet>=3.0.0
 asyncpg>=0.29
 aiosqlite>=0.20
 redis>=5.0

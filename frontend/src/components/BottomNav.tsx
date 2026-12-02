@@ -1,4 +1,4 @@
-export type Tab = 'home' | 'schedule' | 'grades' | 'homework' | 'profile';
+export type Tab = 'home' | 'schedule' | 'grades' | 'homework' | 'tests' | 'profile';
 
 interface BottomNavProps {
   active: Tab;
@@ -10,6 +10,7 @@ const ITEMS: Array<{ id: Tab; icon: string; label: string }> = [
   { id: 'schedule', icon: '📅', label: 'Jadval' },
   { id: 'grades', icon: '📊', label: 'Baholar' },
   { id: 'homework', icon: '📚', label: 'Vazifalar' },
+  { id: 'tests', icon: '🧠', label: 'Testlar' },
   { id: 'profile', icon: '👤', label: 'Profil' },
 ];
 

@@ -16,6 +16,10 @@ from .base import Base
 _engine: AsyncEngine | None = None
 _factory: async_sessionmaker[AsyncSession] | None = None
 
+# Sovuq ishga tushirishda jadvallarni qayta-qayta tekshirib o'tirmaslik uchun.
+SCHEMA_VERSION = "2026-11-24.2-quiz"
+_schema_ready = False
+
 
 def _prepare_sqlite_path(url: str) -> str:
     prefix = "sqlite+aiosqlite:///"
@@ -39,7 +43,9 @@ def init_engine(url: str | None = None, *, echo: bool = False) -> AsyncEngine:
     if url.startswith("sqlite"):
         engine = create_async_engine(url, echo=echo, poolclass=NullPool)
     else:
-        engine = create_async_engine(url, echo=echo, pool_pre_ping=True)
+        # pool_pre_ping har so'rovda qo'shimcha SELECT 1 yuboradi — serverless'da
+        # bu sekinlik qo'shadi. O'rniga eskirgan ulanishlar vaqt bo'yicha yangilanadi.
+        engine = create_async_engine(url, echo=echo, pool_pre_ping=False, pool_recycle=240)
     _engine = engine
     _factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     return engine
@@ -91,9 +97,138 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def create_all() -> None:
-    """Faqat lokal dev/test uchun. Production'da Alembic ishlatiladi."""
+    """Faqat lokal dev/test va serverless uchun. VPS'da Alembic ishlatiladi."""
+    from . import models  # noqa: F401  — model'larni metadata'ga ro'yxatdan o'tkazish
+
     async with get_engine().begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+
+
+# Telegram ID lari int32 dan oshadi (7.9 mlrd). Eski jadvallarda INTEGER bo'lib
+# qolgan bo'lsa, sovuq ishga tushirishda BIGINT ga tuzatib qo'yamiz.
+_TG_ID_COLUMNS = (
+    ("users", "telegram_id"),
+    ("announcements", "author_id"),
+    ("admins", "telegram_id"),
+    ("admins", "created_by"),
+    ("import_history", "admin_id"),
+    ("class_change_requests", "reviewed_by"),
+    ("delivery_logs", "telegram_id"),
+)
+
+
+async def _ensure_bigint_columns() -> None:
+    """Mavjud PostgreSQL jadvallaridagi Telegram ID ustunlarini BIGINT ga o'tkazish."""
+    from sqlalchemy import text
+
+    engine = get_engine()
+    if engine.dialect.name != "postgresql":
+        return
+    async with engine.begin() as connection:
+        for table, column in _TG_ID_COLUMNS:
+            current = await connection.scalar(
+                text(
+                    "select data_type from information_schema.columns "
+                    "where table_name = :t and column_name = :c"
+                ),
+                {"t": table, "c": column},
+            )
+            if current == "integer":
+                await connection.execute(
+                    text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE BIGINT")
+                )
+
+
+async def _sync_admin_flags() -> None:
+    """ADMIN_IDS ro'yxatidagi foydalanuvchilarning is_admin bayrog'ini tiklash.
+
+    Allaqachon ro'yxatdan o'tgan foydalanuvchi keyinroq admin qilinganda ham
+    Mini App va API uning admin ekanligini ko'rishi uchun kerak.
+    """
+    from sqlalchemy import text
+
+    admin_ids = sorted(get_settings().admin_ids)
+    if not admin_ids:
+        return
+    params = {f"id_{index}": value for index, value in enumerate(admin_ids)}
+    placeholders = ", ".join(f":{key}" for key in params)
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            text(f"UPDATE users SET is_admin = true WHERE telegram_id IN ({placeholders})"),
+            params,
+        )
+
+
+async def _schema_version_ok() -> bool:
+    """Bazada joriy schema belgisi bormi? (bitta tezkor so'rov)."""
+    from .models import Setting
+
+    try:
+        async with session_scope() as session:
+            item = await session.get(Setting, "schema_version")
+            return bool(item and isinstance(item.value, dict) and item.value.get("version") == SCHEMA_VERSION)
+    except Exception:
+        return False
+
+
+async def _mark_schema_version() -> None:
+    from .models import Setting
+
+    async with session_scope() as session:
+        item = await session.get(Setting, "schema_version")
+        if item is None:
+            session.add(Setting(key="schema_version", value={"version": SCHEMA_VERSION}))
+        else:
+            item.value = {"version": SCHEMA_VERSION}
+
+
+async def _migrate_class_names() -> None:
+    """9-C sinfini 9-D ga almashtirish (mavjud ma'lumotlar saqlanadi)."""
+    from sqlalchemy import text
+
+    async with get_engine().begin() as connection:
+        old_id = await connection.scalar(text("select id from classes where name = '9-C' limit 1"))
+        if old_id is None:
+            return
+        new_id = await connection.scalar(text("select id from classes where name = '9-D' limit 1"))
+        if new_id is not None and int(new_id) != int(old_id):
+            # 9-D allaqachon bor: foydalanuvchilarni unga o'tkazamiz.
+            await connection.execute(
+                text("update users set class_name = '9-D' where class_name = '9-C'")
+            )
+            await connection.execute(text("delete from classes where id = :old"), {"old": old_id})
+            return
+        await connection.execute(
+            text("update classes set name = '9-D', letter = 'D' where id = :old"), {"old": old_id}
+        )
+        await connection.execute(
+            text("update users set class_name = '9-D' where class_name = '9-C'")
+        )
+
+
+async def ensure_schema(*, seed: bool = True) -> None:
+    """Vercel kabi muhitlarda birinchi so'rovda jadvallar va standart ma'lumotlar.
+
+    Keyingi sovuq ishga tushirishlarda faqat bitta belgi so'rovi qilinadi.
+    """
+    global _schema_ready
+    if _schema_ready:
+        return
+    if await _schema_version_ok():
+        _schema_ready = True
+        return
+
+    await create_all()
+    await _ensure_bigint_columns()
+    await _sync_admin_flags()
+    await _migrate_class_names()
+    if seed:
+        from .seed import seed_all
+
+        async with session_scope() as session:
+            await seed_all(session)
+    await _mark_schema_version()
+    _schema_ready = True
 
 
 async def drop_all() -> None:

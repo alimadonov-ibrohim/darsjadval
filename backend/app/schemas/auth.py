@@ -8,7 +8,9 @@ from .user import UserDTO
 
 
 class TelegramAuthRequest(BaseModel):
-    init_data: str = Field(alias="initData", min_length=10)
+    # Bo'sh qiymat ham sxemadan o'tadi; xavfsizlik xizmati uni 422 emas,
+    # tushunarli 401 xato sifatida qaytaradi.
+    init_data: str = Field(default="", alias="initData")
 
     model_config = {"populate_by_name": True}
 

@@ -10,7 +10,7 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramForbiddenError
 
 from backend.app.db.session import session_scope
-from backend.app.services.notifications import DailyDigestService, ReminderService
+from backend.app.services.notifications import ReminderService
 
 from ..core.config import settings
 
@@ -18,11 +18,10 @@ log = logging.getLogger(__name__)
 
 
 class Notifier:
-    """Har ``reminder_check_seconds`` da eslatma va kundalik jadvalni jo'natadi.
+    """Har ``reminder_check_seconds`` da eslatmalarni jo'natadi.
 
-    ``ReminderService`` / ``DailyDigestService`` takror yuborish yozuvlarini o'zlari
-    yozadi; bu sinf faqat tayyor matnlarni bot orqali yuboradi va hech qachon
-    to'xtab qolmaydi.
+    ``ReminderService`` takror yuborish yozuvlarini o'zi yozadi; bu sinf faqat
+    tayyor matnlarni bot orqali yuboradi va hech qachon to'xtab qolmaydi.
     """
 
     def __init__(self, bot: Bot) -> None:
@@ -73,19 +72,6 @@ class Notifier:
                 check_seconds=settings.reminder_check_seconds,
                 tz_name=settings.timezone,
             )
-            if settings.daily_digest_enabled:
-                try:
-                    items.extend(
-                        await DailyDigestService.plan(
-                            session,
-                            tz_name=settings.timezone,
-                            hour=settings.daily_digest_hour,
-                            minute=settings.daily_digest_minute,
-                            window_minutes=settings.daily_digest_window_minutes,
-                        )
-                    )
-                except Exception:
-                    log.exception("Kundalik jadval tayyorlanmadi — eslatmalar yuborilishda davom etadi")
         for index, item in enumerate(items):
             try:
                 await self.bot.send_message(chat_id=item["telegram_id"], text=item["text"])
@@ -101,6 +87,5 @@ class Notifier:
                     "Eslatma yuborilmadi (telegram_id=%s)",
                     item.get("telegram_id"),
                 )
-            # Telegram sekundiga ~30 xabarga ruxsat beradi — oraliq qo'yamiz
             if index < len(items) - 1:
                 await asyncio.sleep(0.05)

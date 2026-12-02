@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.config import get_settings
 from ..core.errors import NotFoundAppError
 from ..core.text import esc
 from ..core.timeutils import day_name, day_of_week, local_today, next_school_day
@@ -16,6 +19,45 @@ from ..repositories import schedules as repo
 from ..schemas.schedule import BellDTO, DayScheduleDTO, LessonDTO, NextLessonDTO, WeekScheduleDTO
 
 log = logging.getLogger(__name__)
+
+
+def _display_width(value: str) -> int:
+    """Monospace qator uzunligi (keng belgilar 2 ustun egallaydi)."""
+    return sum(2 if unicodedata.east_asian_width(char) in {"W", "F"} else 1 for char in value)
+
+
+def _shorten(value: object, width: int) -> str:
+    text = "" if value is None else str(value)
+    limit = max(1, width)
+    if _display_width(text) <= limit:
+        return text
+    result = ""
+    for char in text:
+        if _display_width(result + char) > limit - 1:
+            break
+        result += char
+    return result + "…"
+
+
+def _cell(value: object, width: int) -> str:
+    text = _shorten(value, width)
+    return esc(text) + " " * max(0, width - _display_width(text))
+
+
+def _table(headers: Sequence[str], rows: Sequence[Sequence[object]]) -> list[str]:
+    """Telegramning <pre> bloki uchun tekislangan jadval chizadi."""
+    widths = [
+        max([_display_width(header)] + [_display_width(str(row[index] or "")) for row in rows])
+        for index, header in enumerate(headers)
+    ]
+    top = "┌" + "┬".join("─" * (width + 2) for width in widths) + "┐"
+    middle = "├" + "┼".join("─" * (width + 2) for width in widths) + "┤"
+    bottom = "└" + "┴".join("─" * (width + 2) for width in widths) + "┘"
+
+    def render(cells: Sequence[object]) -> str:
+        return "│ " + " │ ".join(_cell(value, width) for value, width in zip(cells, widths)) + " │"
+
+    return [top, render(headers), middle, *(render(row) for row in rows), bottom]
 
 
 class ScheduleService:
@@ -108,27 +150,80 @@ class ScheduleService:
 
     @staticmethod
     def format_day(schedule: DayScheduleDTO, *, title: str = "BUGUNGI DARSLAR", show_details: bool = True) -> str:
-        lines = [f"📅 <b>{esc(title)} — {esc(schedule.class_name)}</b>", ""]
-        if not schedule.lessons:
-            lines.append("Bu kunga darslar kiritilmagan.")
-        for index, lesson in enumerate(schedule.lessons, start=1):
-            lines.append(f"{index}. {esc(lesson.subject)} — {lesson.start_time.strftime('%H:%M')}")
-            if show_details and (lesson.teacher or lesson.room):
-                details = []
-                if lesson.teacher:
-                    details.append(f"👤 {esc(lesson.teacher)}")
-                if lesson.room:
-                    details.append(f"🚪 {esc(lesson.room)}")
-                lines.append(f"   {'  '.join(details)}")
-        lines.extend(["", f"📆 {schedule.date.strftime('%d.%m.%Y')} · {esc(schedule.day_name)}"])
-        return "\n".join(lines)
+        school = (get_settings().school_name or "Maktab").strip()
+        lessons = schedule.lessons
+        subject_width = min(20, max([6, *(_display_width(item.subject) for item in lessons)]))
+        teacher_width = min(18, max([6, *(_display_width(item.teacher) for item in lessons if item.teacher)]))
+        room_width = min(8, max([4, *(_display_width(item.room) for item in lessons if item.room)]))
+
+        headers = ["№", "Vaqt", "Fan"]
+        rows: list[list[object]] = []
+        for index, item in enumerate(lessons, start=1):
+            row: list[object] = [
+                index,
+                item.start_time.strftime("%H:%M"),
+                _shorten(item.subject, subject_width),
+            ]
+            if show_details:
+                row.append(_shorten(item.teacher or "—", teacher_width))
+            row.append(_shorten(item.room or "—", room_width))
+            rows.append(row)
+
+        if not rows:
+            empty_row: list[object] = ["—", "—", "Darslar kiritilmagan"]
+            if show_details:
+                empty_row.append("—")
+            empty_row.append("—")
+            rows.append(empty_row)
+
+        if show_details:
+            headers.append("O'qituvchi")
+        headers.append("Xona")
+
+        table = _table(headers, rows)
+        return "\n".join(
+            [
+                f"📅 <b>{esc(title)} — {esc(schedule.class_name)}</b>",
+                f"🏫 {esc(school)} · {schedule.date.strftime('%d.%m.%Y')} · {esc(schedule.day_name)}",
+                "",
+                "<pre>",
+                *table,
+                "</pre>",
+            ]
+        )
+
+    @staticmethod
+    def format_week(schedule: WeekScheduleDTO) -> str:
+        school = (get_settings().school_name or "Maktab").strip()
+        rows: list[list[object]] = []
+        for day in schedule.days:
+            first = day.lessons[0] if day.lessons else None
+            preview = (
+                f"{first.start_time.strftime('%H:%M')} {first.subject}" if first else "—"
+            )
+            rows.append([day.day_name, len(day.lessons), _shorten(preview, 22)])
+
+        table = _table(("Kun", "Dars", "Birinchi dars"), rows)
+        return "\n".join(
+            [
+                f"🗓 <b>HAFTALIK JADVAL — {esc(schedule.class_name)}</b>",
+                f"🏫 {esc(school)}",
+                "",
+                "<pre>",
+                *table,
+                "</pre>",
+                "",
+                "Kunni tanlang 👇",
+            ]
+        )
 
     @staticmethod
     def format_next(item: NextLessonDTO) -> str:
         lesson = item.lesson
         minutes = max(1, item.seconds_until // 60)
         text = (
-            f"⏰ <b>KEYINGI DARS — {esc(item.class_name)}</b>\n\n"
+            f"⏰ <b>KEYINGI DARS — {esc(item.class_name)}</b>\n"
+            f"🏫 {esc((get_settings().school_name or 'Maktab').strip())}\n\n"
             f"📚 {esc(lesson.subject)}\n"
             f"🕐 {lesson.start_time.strftime('%H:%M')} – {lesson.end_time.strftime('%H:%M')}\n"
             f"📆 {item.date.strftime('%d.%m.%Y')} · {esc(day_name(item.date))}\n"

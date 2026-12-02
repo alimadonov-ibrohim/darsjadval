@@ -5,9 +5,75 @@ from __future__ import annotations
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from backend.app.core.constants import GRADES, LETTERS
+from backend.app.core.constants import GRADES, letters_for_grade
 
-from .callbacks import AdminCb, ClassCb, ConfirmCb, NavCb, RegCb
+from .callbacks import AdminCb, ClassCb, ConfirmCb, NavCb, QuizCb, RegCb
+
+
+def back_to_main_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="◀️ Asosiy menyu", callback_data=NavCb(action="main").pack())]
+        ]
+    )
+
+
+def quiz_subjects_keyboard(class_name: str, subjects: list[str]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text="🌐 Hamma fanlar bo'yicha",
+        callback_data=AdminCb(section="quiz", action="all", value=class_name).pack(),
+    )
+    for subject in subjects:
+        builder.button(
+            text=subject[:60],
+            callback_data=AdminCb(
+                section="quiz", action="subject", value=f"{class_name}|{subject}"
+            ).pack(),
+        )
+    builder.button(
+        text="⚡ Navbatni tayyorlash",
+        callback_data=AdminCb(section="quiz", action="prepare", value=class_name).pack(),
+    )
+    builder.button(
+        text="📊 Tayyor testlar",
+        callback_data=AdminCb(section="quiz", action="status", value=class_name).pack(),
+    )
+    builder.button(text="◀️ Admin menyusi", callback_data=NavCb(action="admin").pack())
+    builder.adjust(1, *([2] * ((len(subjects) + 1) // 2)), 2, 1)
+    return builder.as_markup()
+
+
+def quiz_list_keyboard(items: list[dict]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for item in items:
+        score = item.get("score")
+        total = item.get("total", 0)
+        suffix = f" — {score}/{total} ✅" if score is not None else f" — {total} savol"
+        builder.button(
+            text=f"{item['subject']}{suffix}"[:64],
+            callback_data=QuizCb(action="open", quiz_id=int(item["id"])).pack(),
+        )
+    builder.button(text="◀️ Asosiy menyu", callback_data=NavCb(action="main").pack())
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def quiz_question_keyboard(
+    quiz_id: int, index: int, options: list[str], total: int
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for number, option in enumerate(options):
+        builder.button(
+            text=f"{chr(65 + number)}) {str(option)[:70]}",
+            callback_data=QuizCb(
+                action="answer", quiz_id=quiz_id, value=f"{index}:{number}"
+            ).pack(),
+        )
+    builder.button(text="❌ Testni tashlash", callback_data=QuizCb(action="cancel", quiz_id=quiz_id).pack())
+    builder.button(text="◀️ Testlar ro'yxati", callback_data=QuizCb(action="back", quiz_id=quiz_id).pack())
+    builder.adjust(1)
+    return builder.as_markup()
 
 
 def grades_keyboard(action: str = "register") -> InlineKeyboardMarkup:
@@ -103,14 +169,18 @@ def export_keyboard() -> InlineKeyboardMarkup:
 
 def class_toggle_keyboard(grade: int, letters: dict[str, bool]) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    for letter in LETTERS:
+    for letter in letters_for_grade(grade):
         active = letters.get(letter, False)
         builder.button(
             text=f"{'✅' if active else '⬜'} {grade}-{letter}",
             callback_data=AdminCb(section="classes", action="toggle", value=f"{grade}-{letter}").pack(),
         )
+    builder.button(
+        text="✏️ Tahrirlash / 🗑 O'chirish",
+        callback_data=NavCb(action="class_edit").pack(),
+    )
     builder.button(text="◀️ Sinflar ro'yxati", callback_data=AdminCb(section="classes", action="list").pack())
-    builder.adjust(3, 1)
+    builder.adjust(3, 1, 1)
     return builder.as_markup()
 
 
@@ -121,12 +191,16 @@ def settings_keyboard() -> InlineKeyboardMarkup:
         ("contact", "📞 Kontakt"),
         ("timezone", "🌏 Vaqt zonasi"),
         ("admins", "👑 Administratorlar"),
-        ("classes", "🏫 Sinflarni boshqarish"),
+        ("classes", "🏫 Sinflar (qo'shish/faollik)"),
         ("reset_bells", "🔄 Qo'ng'iroqlarni tiklash"),
     ):
         builder.button(text=text, callback_data=AdminCb(section="settings", action=action).pack())
+    builder.button(
+        text="✏️ Sinf tahrirlash / 🗑 o'chirish",
+        callback_data=NavCb(action="class_edit").pack(),
+    )
     builder.button(text="◀️ Admin menyusi", callback_data=NavCb(action="admin").pack())
-    builder.adjust(2, 2, 1, 1)
+    builder.adjust(2, 2, 2, 1, 1)
     return builder.as_markup()
 
 

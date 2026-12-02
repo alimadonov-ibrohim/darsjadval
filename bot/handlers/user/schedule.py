@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.errors import AppError, NotFoundAppError
 from backend.app.core.text import esc
-from backend.app.core.timeutils import day_name, local_today
+from backend.app.core.timeutils import day_name, is_school_day, local_today
 from backend.app.db.models import User
 from backend.app.schemas.schedule import WeekScheduleDTO
 from backend.app.services.schedule import ScheduleService
@@ -20,12 +20,18 @@ from backend.app.services.schedule import ScheduleService
 from ...core.config import settings
 from ...core.constants import BTN_NEXT, BTN_TODAY, BTN_TOMORROW, BTN_WEEK
 from ...keyboards.callbacks import NavCb
-from ...utils.helpers import answer, current_user
+from ...keyboards.reply import main_menu
+from ...utils.helpers import answer, current_user, school_name
 
 log = logging.getLogger(__name__)
 router = Router(name="user-schedule")
 
 NOT_FOUND = "⚠️ Bu sinf uchun jadval topilmadi."
+WEEKEND_TEXT = (
+    f"🏫 <b>{school_name()}</b>\n"
+    "😴 <b>Bugun dam olish kuni</b>\n\n"
+    "Darslar yo'q — ertaga, dushanba kuni boshlanadi. Yaxshi dam oling! 🌿"
+)
 
 
 async def _student(target: Message | CallbackQuery, session: AsyncSession) -> User | None:
@@ -60,16 +66,23 @@ def _details_keyboard() -> InlineKeyboardMarkup:
 
 
 def _week_text(dto: WeekScheduleDTO) -> str:
-    lines = [f"🗓 <b>HAFTALIK JADVAL — {esc(dto.class_name)}</b>", ""]
-    lines.extend(f"• {esc(day.day_name)} — {len(day.lessons)} dars" for day in dto.days)
-    lines.extend(["", "Kunni tanlang 👇"])
-    return "\n".join(lines)
+    return ScheduleService.format_week(dto)
+
+
+def _rest_day_text() -> str | None:
+    """Yakshanba kuni «Bugungi darslar» uchun dam olish xabari."""
+    return None if is_school_day(local_today(settings.timezone)) else WEEKEND_TEXT
 
 
 async def _show_day(target: Message | CallbackQuery, session: AsyncSession, *, tomorrow: bool) -> None:
     user = await _student(target, session)
     if user is None:
         return
+    if not tomorrow:
+        rest_text = _rest_day_text()
+        if rest_text:
+            await answer(target, rest_text, reply_markup=main_menu())
+            return
     try:
         loader = ScheduleService.tomorrow if tomorrow else ScheduleService.today
         dto = await loader(session, user.class_name or "", settings.timezone)

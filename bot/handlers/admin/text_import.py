@@ -12,6 +12,7 @@ from backend.app.core.constants import DAYS_UZ
 from backend.app.core.text import esc
 from backend.app.repositories.misc import create_import_history, get_import_history
 from backend.app.services.classes import ClassService
+from backend.app.services.ai_check import check as ai_check
 from backend.app.services.imports import ImportIssue, ImportPreview, commit_import, parse_text
 
 from ...core.config import settings
@@ -20,7 +21,7 @@ from ...keyboards.callbacks import AdminCb, ClassCb, ConfirmCb, NavCb
 from ...keyboards.inline import class_picker, confirm_keyboard
 from ...keyboards.reply import simple_keyboard
 from ...states.admin import TextImport
-from ...utils.helpers import answer, require_admin
+from ...utils.helpers import answer, require_admin, school_name
 
 router = Router(name="admin-text-import")
 
@@ -223,6 +224,9 @@ async def text_message(
     except Exception as exc:
         await answer(message, f"⚠️ Matn tahlil qilinmadi: {esc(exc)}")
         return
+    ai_result = await ai_check("text_import", preview.as_dict())
+    for issue in ai_result.issues:
+        preview.warnings.append(ImportIssue(0, f"🤖 {issue.message}", "warning"))
     history = await create_import_history(
         session,
         admin_id=message.from_user.id,
@@ -279,7 +283,8 @@ async def text_confirm(
     await state.clear()
     await answer(
         callback,
-        "✅ <b>Import tugallandi</b>\n\n"
+        "✅ <b>Import tugallandi</b>\n"
+        f"🏫 {school_name()}\n\n"
         f"Qo'shildi: {stats['added']} · o'chirildi: {stats['deleted']} · "
         f"sinflar: {stats['classes']} · xatolar: {stats['errors']}",
     )

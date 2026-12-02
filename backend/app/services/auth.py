@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import Settings
-from ..core.errors import ForbiddenAppError
+from ..core.errors import ForbiddenAppError, SecurityAppError
 from ..core.security import create_access_token, validate_init_data
 from ..schemas.user import UserDTO
 from .users import UserService
@@ -22,6 +22,11 @@ class AuthService:
         settings: Settings,
         admin_ids: Iterable[int] | None = None,
     ) -> tuple[str, UserDTO]:
+        if not init_data:
+            raise SecurityAppError(
+                "Mini app faqat Telegram ichida ishlaydi. Bot orqali oching.",
+                code="TELEGRAM_REQUIRED",
+            )
         validated = validate_init_data(init_data, settings.bot_token)
         user = await UserService.from_telegram(
             session,

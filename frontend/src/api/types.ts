@@ -114,6 +114,47 @@ export interface OkResponse {
   ok: boolean;
 }
 
+export interface QuizItem {
+  id: number;
+  subject: string;
+  title: string;
+  status: string;
+  questions: number;
+  score: number | null;
+  total: number | null;
+}
+
+export interface QuizListResponse {
+  items: QuizItem[];
+  attempts: Record<string, { score: number; total: number }>;
+}
+
+export interface QuizQuestion {
+  question: string;
+  options: string[];
+}
+
+export interface QuizDetail {
+  id: number;
+  subject: string;
+  title: string;
+  questions: QuizQuestion[];
+}
+
+export interface QuizAnswerDetail {
+  question: string;
+  selected: number | null;
+  correct: number;
+  is_correct: boolean;
+  explanation: string;
+}
+
+export interface QuizSubmitResult {
+  score: number;
+  total: number;
+  details: QuizAnswerDetail[];
+}
+
 export interface ApiErrorBody {
   error?: {
     code?: string;

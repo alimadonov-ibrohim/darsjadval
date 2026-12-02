@@ -10,7 +10,7 @@ from ...core.text import clean
 from ...db.models import User
 from ...db.session import get_db
 from ...schemas.common import OkResponse
-from ...schemas.user import UserDTO
+from ...schemas.user import ProfileUpdateRequest, UserDTO
 from ...services.users import UserService
 
 router = APIRouter(tags=["profile"])
@@ -18,6 +18,21 @@ router = APIRouter(tags=["profile"])
 
 @router.get("/me", response_model=UserDTO)
 async def get_me(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)) -> UserDTO:
+    return await UserService.to_dto(db, user)
+
+
+@router.patch("/me", response_model=UserDTO)
+async def update_me(
+    body: ProfileUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> UserDTO:
+    await UserService.update_profile(
+        db,
+        user,
+        first_name=body.first_name,
+        last_name=body.last_name,
+    )
     return await UserService.to_dto(db, user)
 
 

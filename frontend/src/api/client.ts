@@ -8,6 +8,9 @@ import type {
   HomeworkResponse,
   NextLesson,
   OkResponse,
+  QuizDetail,
+  QuizListResponse,
+  QuizSubmitResult,
   User,
   WeekSchedule,
 } from './types';
@@ -62,14 +65,20 @@ let authPromise: Promise<AuthResponse> | null = null;
 
 async function parseResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    let body: ApiErrorBody | null = null;
+    let body: (ApiErrorBody & { detail?: unknown }) | null = null;
     try {
-      body = (await response.json()) as ApiErrorBody;
+      body = (await response.json()) as ApiErrorBody & { detail?: unknown };
     } catch {
       body = null;
     }
+    const detail = body?.detail;
+    const detailMessage = Array.isArray(detail)
+      ? detail.map((item) => (item as { msg?: string })?.msg).filter(Boolean).join('; ')
+      : typeof detail === 'string'
+        ? detail
+        : null;
     throw new ApiError(
-      body?.error?.message || `So'rov bajarilmadi (${response.status})`,
+      body?.error?.message || detailMessage || `So'rov bajarilmadi (${response.status})`,
       body?.error?.code || 'HTTP_ERROR',
       response.status,
     );
@@ -92,9 +101,19 @@ async function rawRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 function authenticate(): Promise<AuthResponse> {
   if (!authPromise) {
+    const initData = getInitData();
+    if (!initData) {
+      return Promise.reject(
+        new ApiError(
+          'Bu mini app faqat Telegram ichida ishlaydi. Bot orqali oching.',
+          'TELEGRAM_REQUIRED',
+          401,
+        ),
+      );
+    }
     authPromise = rawRequest<AuthResponse>('/auth/telegram', {
       method: 'POST',
-      body: JSON.stringify({ initData: getInitData() }),
+      body: JSON.stringify({ initData }),
     })
       .then((data) => {
         token = data.access_token;
@@ -141,6 +160,13 @@ export const api = {
   getGrades: () => request<GradesResponse>('/grades'),
   getHomework: () => request<HomeworkResponse>('/homework'),
   getAttendance: () => request<AttendanceResponse>('/attendance'),
+  getQuizzes: () => request<QuizListResponse>('/quiz/list'),
+  getQuiz: (quizId: number) => request<QuizDetail>(`/quiz/${quizId}`),
+  submitQuiz: (quizId: number, answers: Record<string, number>) =>
+    request<QuizSubmitResult>(`/quiz/${quizId}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({ answers }),
+    }),
   requestClassChange: (className: string) =>
     request<OkResponse>('/profile/class-change', {
       method: 'POST',

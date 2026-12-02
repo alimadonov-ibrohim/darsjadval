@@ -54,26 +54,6 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
   );
 }
 
-function DayGroup({ day, index }: { day: DaySchedule; index: number }) {
-  return (
-    <section className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2 px-1">
-        <h2 className="text-sm font-semibold text-white">{day.day_name || DAY_NAMES[index] || ' Kun'}</h2>
-        <span className="text-xs text-slate-500">{formatDate(day.date)}</span>
-      </div>
-      {day.lessons.length > 0 ? (
-        <div className="space-y-2">
-          {day.lessons.map((lesson) => (
-            <LessonCard key={`${day.date}-${lesson.period}-${lesson.subject}`} lesson={lesson} />
-          ))}
-        </div>
-      ) : (
-        <EmptyState icon="🗓️" title="Dars yo'q" compact />
-      )}
-    </section>
-  );
-}
-
 export default function Schedule() {
   const [kind, setKind] = useState<ScheduleKind>('today');
   const [cache, setCache] = useState<Partial<Record<ScheduleKind, CachedSchedule>>>({});
@@ -171,11 +151,63 @@ function DayView({ day }: { day: DaySchedule }) {
 }
 
 function WeekView({ week }: { week: WeekSchedule }) {
+  const periodCount = Math.max(
+    0,
+    ...week.days.map((day) => Math.max(0, ...day.lessons.map((lesson) => lesson.period))),
+  );
+  const periods = Array.from({ length: periodCount }, (_, index) => index + 1);
+
+  if (periods.length === 0) {
+    return <EmptyState icon="🗓️" title="Haftalik jadval bo'sh" message="Darslar hali kiritilmagan." />;
+  }
+
   return (
-    <div className="space-y-5">
-      {week.days.map((day, index) => (
-        <DayGroup key={`${day.date}-${index}`} day={day} index={index} />
-      ))}
+    <div className="space-y-3">
+      <div className="flex items-baseline justify-between px-1">
+        <h1 className="text-lg font-semibold text-white">Haftalik jadval</h1>
+        <span className="text-xs text-slate-400">{week.class_name}</span>
+      </div>
+      <div className="overflow-x-auto rounded-xl bg-card shadow-lg shadow-black/10">
+        <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-white/10">
+              <th className="sticky left-0 z-10 bg-card p-2.5 font-semibold text-slate-400">№</th>
+              {week.days.map((day, index) => (
+                <th key={day.date} className="min-w-[88px] p-2.5 font-semibold text-white">
+                  {DAY_NAMES[index]?.slice(0, 2) ?? day.day_name.slice(0, 2)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {periods.map((period) => (
+              <tr key={period} className="border-b border-white/5 last:border-0">
+                <th className="sticky left-0 z-10 bg-card p-2.5 font-bold text-accent">{period}</th>
+                {week.days.map((day) => {
+                  const lesson = day.lessons.find((item) => item.period === period);
+                  return (
+                    <td key={`${day.date}-${period}`} className="p-2 align-top">
+                      {lesson ? (
+                        <div className="space-y-1">
+                          <p className="font-semibold leading-tight text-white">{lesson.subject}</p>
+                          {lesson.teacher && (
+                            <p className="truncate leading-tight text-accent">{lesson.teacher}</p>
+                          )}
+                          <p className="tabular-nums text-slate-500">{lesson.start_time}</p>
+                          {lesson.room && <p className="text-slate-500">{lesson.room}</p>}
+                        </div>
+                      ) : (
+                        <span className="text-slate-700">—</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="px-1 text-[11px] text-slate-500">To'liq ko'rish uchun jadvalni suring →</p>
     </div>
   );
 }
