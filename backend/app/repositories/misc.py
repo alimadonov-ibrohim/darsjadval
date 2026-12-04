@@ -12,8 +12,19 @@ from ..db.models import (
     DeliveryLog,
     ImportHistory,
     Notification,
+    School,
     Setting,
 )
+
+
+async def get_or_create_default_school(session: AsyncSession) -> School:
+    school = (await session.scalars(select(School).where(School.name == "20-maktab").limit(1))).first()
+    if school is not None:
+        return school
+    school = School(name="20-maktab", is_active=True)
+    session.add(school)
+    await session.flush()
+    return school
 
 
 async def create_announcement(

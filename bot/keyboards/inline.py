@@ -191,6 +191,7 @@ def settings_keyboard() -> InlineKeyboardMarkup:
         ("contact", "📞 Kontakt"),
         ("timezone", "🌏 Vaqt zonasi"),
         ("admins", "👑 Administratorlar"),
+        ("schools", "🏫 Maktablar"),
         ("classes", "🏫 Sinflar (qo'shish/faollik)"),
         ("reset_bells", "🔄 Qo'ng'iroqlarni tiklash"),
     ):

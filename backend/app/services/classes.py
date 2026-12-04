@@ -21,21 +21,33 @@ from ..repositories import classes as repo
 
 class ClassService:
     @staticmethod
-    async def registration_map(session: AsyncSession) -> dict[int, list[str]]:
+    async def registration_map(session: AsyncSession, school_id: int | None = None) -> dict[int, list[str]]:
         """Faqat faol sinflar: {7: ['A','B'], 8: ['A']}."""
+        if school_id is None:
+            from ..repositories import misc as misc_repo
+
+            school_id = (await misc_repo.get_or_create_default_school(session)).id
         result: dict[int, list[str]] = {}
-        for item in await repo.list_active(session):
+        for item in await repo.list_active(session, school_id=school_id):
             result.setdefault(item.grade, []).append(item.letter)
         for grade in result:
             result[grade].sort()
         return result
 
     @staticmethod
-    async def active_names(session: AsyncSession) -> list[str]:
-        return [item.name for item in await repo.list_active(session)]
+    async def active_names(session: AsyncSession, school_id: int | None = None) -> list[str]:
+        if school_id is None:
+            from ..repositories import misc as misc_repo
+
+            school_id = (await misc_repo.get_or_create_default_school(session)).id
+        return [item.name for item in await repo.list_active(session, school_id=school_id)]
 
     @staticmethod
-    async def all_view(session: AsyncSession) -> list[dict]:
+    async def all_view(session: AsyncSession, school_id: int | None = None) -> list[dict]:
+        if school_id is None:
+            from ..repositories import misc as misc_repo
+
+            school_id = (await misc_repo.get_or_create_default_school(session)).id
         return [
             {
                 "id": item.id,
@@ -44,7 +56,7 @@ class ClassService:
                 "letter": item.letter,
                 "is_active": item.is_active,
             }
-            for item in await repo.list_all(session)
+            for item in await repo.list_all(session, school_id=school_id)
         ]
 
     @staticmethod
@@ -59,12 +71,12 @@ class ClassService:
 
     @staticmethod
     async def ensure_letters(
-        session: AsyncSession, grade: int, letters: list[str], *, is_active: bool = True
+        session: AsyncSession, grade: int, letters: list[str], *, is_active: bool = True, school_id: int | None = None
     ) -> list[str]:
         ClassService.validate(grade, letters)
         names: list[str] = []
         for letter in letters:
-            item = await repo.create(session, grade, letter.upper(), is_active=is_active)
+            item = await repo.create(session, grade, letter.upper(), is_active=is_active, school_id=school_id)
             names.append(normalize_class_name(grade, item.letter))
         return names
 

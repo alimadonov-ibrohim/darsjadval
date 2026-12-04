@@ -9,35 +9,52 @@ from ..core.constants import normalize_class_name
 from ..db.models import SchoolClass
 
 
-async def list_all(session: AsyncSession) -> list[SchoolClass]:
-    result = await session.scalars(select(SchoolClass).order_by(SchoolClass.grade, SchoolClass.letter))
+async def list_all(session: AsyncSession, school_id: int | None = None) -> list[SchoolClass]:
+    q = select(SchoolClass).order_by(SchoolClass.grade, SchoolClass.letter)
+    if school_id is not None:
+        q = q.where(SchoolClass.school_id == school_id)
+    result = await session.scalars(q)
     return list(result.all())
 
 
-async def list_active(session: AsyncSession) -> list[SchoolClass]:
-    result = await session.scalars(
+async def list_active(session: AsyncSession, school_id: int | None = None) -> list[SchoolClass]:
+    q = (
         select(SchoolClass)
         .where(SchoolClass.is_active.is_(True))
         .order_by(SchoolClass.grade, SchoolClass.letter)
     )
+    if school_id is not None:
+        q = q.where(SchoolClass.school_id == school_id)
+    result = await session.scalars(q)
     return list(result.all())
 
 
-async def get_by_name(session: AsyncSession, name: str) -> SchoolClass | None:
+async def get_by_name(session: AsyncSession, name: str, school_id: int | None = None) -> SchoolClass | None:
     normalized = "".join(str(name).upper().split())
-    return await session.scalar(select(SchoolClass).where(SchoolClass.name == normalized))
+    q = select(SchoolClass).where(SchoolClass.name == normalized)
+    if school_id is not None:
+        q = q.where(SchoolClass.school_id == school_id)
+    return await session.scalar(q)
 
 
 async def get_by_id(session: AsyncSession, class_id: int) -> SchoolClass | None:
     return await session.get(SchoolClass, class_id)
 
 
-async def create(session: AsyncSession, grade: int, letter: str, *, is_active: bool = True) -> SchoolClass:
+async def create(
+    session: AsyncSession, grade: int, letter: str, *, is_active: bool = True, school_id: int | None = None
+) -> SchoolClass:
     name = normalize_class_name(grade, letter)
-    existing = await get_by_name(session, name)
+    existing = await get_by_name(session, name, school_id=school_id)
     if existing:
         return existing
-    item = SchoolClass(grade=int(grade), letter=letter.upper(), name=name, is_active=is_active)
+    if school_id is None:
+        from .misc import get_or_create_default_school  # local import to avoid cycle
+
+        school_id = (await get_or_create_default_school(session)).id
+    item = SchoolClass(
+        school_id=school_id, grade=int(grade), letter=letter.upper(), name=name, is_active=is_active
+    )
     session.add(item)
     await session.flush()
     return item

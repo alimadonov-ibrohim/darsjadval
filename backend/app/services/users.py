@@ -44,17 +44,18 @@ class UserService:
         class_name: str,
         username: str | None = None,
         admin_ids: Iterable[int] = (),
+        school_id: int | None = None,
     ) -> User:
         if await repo.get_by_telegram_id(session, telegram_id):
             raise ConflictAppError("Bu Telegram ID allaqachon ro'yxatdan o'tgan")
         first = UserService.validate_name(first_name, "Ism")
         last = UserService.validate_name(last_name, "Familiya")
-        school_class = await class_repo.get_by_name(session, class_name)
+        school_class = await class_repo.get_by_name(session, class_name, school_id=school_id)
         if school_class is None:
             raise ValidationAppError(f"{class_name} sinfi mavjud emas")
         if not school_class.is_active:
             raise ValidationAppError(f"{school_class.name} sinfi hozir faol emas")
-        return await repo.create(
+        user = await repo.create(
             session,
             telegram_id=telegram_id,
             first_name=first,
@@ -63,6 +64,9 @@ class UserService:
             username=username,
             is_admin=telegram_id in set(admin_ids),
         )
+        if hasattr(user, "school_id") and user.school_id is None and school_class.school_id is not None:
+            user.school_id = school_class.school_id
+        return user
 
     @staticmethod
     async def from_telegram(

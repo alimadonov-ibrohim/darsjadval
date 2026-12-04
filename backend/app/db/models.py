@@ -25,15 +25,35 @@ from ..core.timeutils import utcnow
 from .base import Base
 
 
-class SchoolClass(Base):
-    __tablename__ = "classes"
+class School(Base):
+    __tablename__ = "schools"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    grade: Mapped[int] = mapped_column(SmallInteger, index=True)
-    letter: Mapped[str] = mapped_column(String(1))
-    name: Mapped[str] = mapped_column(String(8), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+    classes: Mapped[list["SchoolClass"]] = relationship("SchoolClass", lazy="selectin")
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<School {self.name} active={self.is_active}>"
+
+
+class SchoolClass(Base):
+    __tablename__ = "classes"
+    __table_args__ = (
+        UniqueConstraint("school_id", "name", name="uq_class_school_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    school_id: Mapped[int] = mapped_column(ForeignKey("schools.id", ondelete="CASCADE"), index=True, nullable=False)
+    grade: Mapped[int] = mapped_column(SmallInteger, index=True)
+    letter: Mapped[str] = mapped_column(String(1))
+    name: Mapped[str] = mapped_column(String(8), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+    school: Mapped[School] = relationship("School", lazy="joined")
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Class {self.name} active={self.is_active}>"
@@ -52,6 +72,7 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    school_id: Mapped[int | None] = mapped_column(ForeignKey("schools.id", ondelete="SET NULL"), nullable=True, index=True)
     class_id: Mapped[int | None] = mapped_column(ForeignKey("classes.id", ondelete="SET NULL"), nullable=True)
     class_grade: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     class_letter: Mapped[str | None] = mapped_column(String(1), nullable=True)
@@ -63,6 +84,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     last_active_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 
+    school: Mapped[School | None] = relationship("School", lazy="joined")
     school_class: Mapped[SchoolClass | None] = relationship("SchoolClass", lazy="joined")
 
     @property
@@ -262,8 +284,11 @@ class Admin(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True, nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="admin", nullable=False)
+    school_id: Mapped[int | None] = mapped_column(ForeignKey("schools.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     created_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+    school: Mapped[School | None] = relationship("School", lazy="joined")
 
 
 class ImportHistory(Base):

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.constants import GRADES, letters_for_grade, normalize_class_name
-from .models import BellSchedule, SchoolClass
+from .models import BellSchedule, School, SchoolClass
 
 log = logging.getLogger(__name__)
 
@@ -23,15 +23,37 @@ DEFAULT_BELLS: tuple[tuple[int, time, time, int], ...] = (
 )
 
 
-async def seed_classes(session: AsyncSession) -> int:
-    existing = set((await session.scalars(select(SchoolClass.name))).all())
+async def ensure_default_school(session: AsyncSession) -> School:
+    school = (await session.scalars(select(School).where(School.name == "20-maktab").limit(1))).first()
+    if school is not None:
+        return school
+    school = School(name="20-maktab", is_active=True)
+    session.add(school)
+    await session.flush()
+    return school
+
+
+async def ensure_all_numbered_schools(session: AsyncSession, count: int = 25) -> None:
+    existing = set((await session.scalars(select(School.name))).all())
+    for i in range(1, count + 1):
+        name = f"{i}-maktab"
+        if name in existing:
+            continue
+        session.add(School(name=name, is_active=True))
+    await session.flush()
+
+
+async def seed_classes(session: AsyncSession, school: School | None = None) -> int:
+    if school is None:
+        school = await ensure_default_school(session)
+    existing = set((await session.scalars(select(SchoolClass.name).where(SchoolClass.school_id == school.id))).all())
     created = 0
     for grade in GRADES:
         for letter in letters_for_grade(grade):
             name = normalize_class_name(grade, letter)
             if name in existing:
                 continue
-            session.add(SchoolClass(grade=grade, letter=letter, name=name, is_active=True))
+            session.add(SchoolClass(school_id=school.id, grade=grade, letter=letter, name=name, is_active=True))
             created += 1
     if created:
         await session.flush()
@@ -62,6 +84,8 @@ async def seed_bells(session: AsyncSession) -> int:
 
 
 async def seed_all(session: AsyncSession) -> None:
-    await seed_classes(session)
+    await ensure_all_numbered_schools(session, 25)
+    school = await ensure_default_school(session)
+    await seed_classes(session, school)
     await seed_bells(session)
     await session.commit()

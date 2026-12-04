@@ -17,7 +17,7 @@ _engine: AsyncEngine | None = None
 _factory: async_sessionmaker[AsyncSession] | None = None
 
 # Sovuq ishga tushirishda jadvallarni qayta-qayta tekshirib o'tirmaslik uchun.
-SCHEMA_VERSION = "2026-11-24.2-quiz"
+SCHEMA_VERSION = "2026-12-04.1-multischool"
 _schema_ready = False
 
 
@@ -187,12 +187,17 @@ async def _migrate_class_names() -> None:
     from sqlalchemy import text
 
     async with get_engine().begin() as connection:
-        old_id = await connection.scalar(text("select id from classes where name = '9-D' limit 1"))
+        try:
+            old_id = await connection.scalar(text("select id from classes where name = '9-D' limit 1"))
+        except Exception:
+            return
         if old_id is None:
             return
-        new_id = await connection.scalar(text("select id from classes where name = '9-C' limit 1"))
+        try:
+            new_id = await connection.scalar(text("select id from classes where name = '9-C' limit 1"))
+        except Exception:
+            return
         if new_id is not None and int(new_id) != int(old_id):
-            # 9-C allaqachon bor: foydalanuvchilarni unga o'tkazamiz.
             await connection.execute(
                 text("update users set class_name = '9-C' where class_name = '9-D'")
             )
@@ -203,6 +208,50 @@ async def _migrate_class_names() -> None:
         await connection.execute(
             text("update users set class_name = '9-C' where class_name = '9-D'")
         )
+
+
+async def _migrate_multi_school() -> None:
+    """Bir maktabli tuzilmadan ko'p maktabga o'tkazish (sovuq migratsiya)."""
+    from sqlalchemy import text
+
+    engine = get_engine()
+    async with engine.begin() as connection:
+        try:
+            await connection.scalar(text("select 1 from schools limit 1"))
+        except Exception:
+            return
+        sid = await connection.scalar(text("select id from schools where name = '20-maktab' limit 1"))
+        if sid is None:
+            if engine.dialect.name == "postgresql":
+                await connection.execute(text("insert into schools (name, is_active, created_at) values ('20-maktab', true, now())"))
+            else:
+                await connection.execute(text("insert into schools (name, is_active, created_at) values ('20-maktab', 1, datetime('now'))"))
+            sid = await connection.scalar(text("select id from schools where name = '20-maktab' limit 1"))
+        sid = int(sid)
+        try:
+            if engine.dialect.name == "postgresql":
+                cols = await connection.execute(text("select column_name from information_schema.columns where table_name='classes'"))
+            else:
+                cols = await connection.execute(text("PRAGMA table_info(classes)"))
+                rows = cols.fetchall()
+                names = {r[1] for r in rows}
+                if "school_id" in names:
+                    await connection.execute(text("update classes set school_id = :sid where school_id is null"), {"sid": sid})
+                cols2 = await connection.execute(text("PRAGMA table_info(users)"))
+                names2 = {r[1] for r in cols2.fetchall()}
+                if "school_id" in names2:
+                    await connection.execute(text("update users set school_id = :sid where school_id is null"), {"sid": sid})
+                return
+            names = {r[0] for r in cols.fetchall()}
+        except Exception:
+            return
+        if "school_id" in names:
+            await connection.execute(text("update classes set school_id = :sid where school_id is null"), {"sid": sid})
+        if engine.dialect.name == "postgresql":
+            cols = await connection.execute(text("select column_name from information_schema.columns where table_name='users'"))
+            names = {r[0] for r in cols.fetchall()}
+            if "school_id" in names:
+                await connection.execute(text("update users set school_id = :sid where school_id is null"), {"sid": sid})
 
 
 async def ensure_schema(*, seed: bool = True) -> None:
@@ -221,6 +270,7 @@ async def ensure_schema(*, seed: bool = True) -> None:
     await _ensure_bigint_columns()
     await _sync_admin_flags()
     await _migrate_class_names()
+    await _migrate_multi_school()
     if seed:
         from .seed import seed_all
 

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...api.deps import current_settings, current_user, require_admin
 from ...core.config import Settings
 from ...core.errors import NotFoundAppError, ValidationAppError
-from ...db.models import User
+from ...db.models import School, User
 from ...db.session import get_db
 from ...repositories import classes as class_repo
 from ...repositories import misc as misc_repo
@@ -24,6 +24,7 @@ from ...schemas.admin import (
     ImportCommitRequest,
     SettingRequest,
 )
+from sqlalchemy import select, delete
 from ...schemas.quiz import QuizGenerateRequest
 from ...schemas.common import OkResponse
 from ...services import exports, imports
@@ -37,9 +38,49 @@ from ...services.users import UserService
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
+@router.get("/schools")
+async def list_schools(db: AsyncSession = Depends(get_db)) -> list[dict]:
+    rows = list((await db.scalars(select(School).order_by(School.id))).all())
+    return [{"id": s.id, "name": s.name, "is_active": s.is_active} for s in rows]
+
+
+@router.post("/schools", response_model=OkResponse)
+async def create_school(
+    body: dict | None = None,
+    name: str | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> OkResponse:
+    raw = name
+    if body and isinstance(body, dict):
+        raw = body.get("name") or raw
+    raw = " ".join(str(raw or "").strip().split())
+    if len(raw) < 3:
+        raise ValidationAppError("Maktab nomi juda qisqa")
+    exists = await db.scalar(select(School).where(School.name == raw))
+    if exists:
+        raise ValidationAppError("Bunday maktab allaqachon mavjud")
+    db.add(School(name=raw, is_active=True))
+    await db.flush()
+    return OkResponse()
+
+
+@router.delete("/schools/{school_id}", response_model=OkResponse)
+async def delete_school(school_id: int, db: AsyncSession = Depends(get_db)) -> OkResponse:
+    school = await db.get(School, school_id)
+    if school is None:
+        raise NotFoundAppError("Maktab topilmadi")
+    # Basic: delete related classes/users? keep simple: just delete school if no classes
+    classes_count = await db.scalar(select(class_repo.SchoolClass.id).where(class_repo.SchoolClass.school_id == school_id).limit(1))
+    if classes_count is not None:
+        raise ValidationAppError("Avval maktab sinflarini o'chiring yoki boshqa joyga ko'chiring")
+    await db.delete(school)
+    await db.flush()
+    return OkResponse()
+
+
 @router.get("/classes")
-async def list_classes(db: AsyncSession = Depends(get_db)) -> list[dict]:
-    return await ClassService.all_view(db)
+async def list_classes(db: AsyncSession = Depends(get_db), school_id: int | None = None) -> list[dict]:
+    return await ClassService.all_view(db, school_id=school_id)
 
 
 @router.post("/classes", response_model=OkResponse)
@@ -47,8 +88,9 @@ async def create_class(
     body: ClassCreateRequest,
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(current_settings),
+    school_id: int | None = None,
 ) -> OkResponse:
-    await ClassService.ensure_letters(db, body.grade, [letter.upper() for letter in body.letters], is_active=body.is_active)
+    await ClassService.ensure_letters(db, body.grade, [letter.upper() for letter in body.letters], is_active=body.is_active, school_id=school_id)
     return OkResponse()
 
 
