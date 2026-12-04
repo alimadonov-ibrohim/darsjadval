@@ -216,42 +216,78 @@ async def _migrate_multi_school() -> None:
 
     engine = get_engine()
     async with engine.begin() as connection:
+        # Ensure schools table exists (for very old DBs)
         try:
             await connection.scalar(text("select 1 from schools limit 1"))
         except Exception:
-            return
+            if engine.dialect.name == "postgresql":
+                await connection.execute(
+                    text(
+                        "create table if not exists schools ("
+                        "id serial primary key, "
+                        "name varchar(120) not null unique, "
+                        "is_active boolean not null default true, "
+                        "created_at timestamptz not null default now())"
+                    )
+                )
+            else:
+                await connection.execute(
+                    text(
+                        "create table if not exists schools ("
+                        "id integer primary key autoincrement, "
+                        "name varchar(120) not null unique, "
+                        "is_active boolean not null default 1, "
+                        "created_at datetime not null)"
+                    )
+                )
         sid = await connection.scalar(text("select id from schools where name = '20-maktab' limit 1"))
         if sid is None:
             if engine.dialect.name == "postgresql":
-                await connection.execute(text("insert into schools (name, is_active, created_at) values ('20-maktab', true, now())"))
+                await connection.execute(
+                    text("insert into schools (name, is_active, created_at) values ('20-maktab', true, now())")
+                )
             else:
-                await connection.execute(text("insert into schools (name, is_active, created_at) values ('20-maktab', 1, datetime('now'))"))
+                await connection.execute(
+                    text("insert into schools (name, is_active, created_at) values ('20-maktab', 1, datetime('now'))")
+                )
             sid = await connection.scalar(text("select id from schools where name = '20-maktab' limit 1"))
         sid = int(sid)
-        try:
-            if engine.dialect.name == "postgresql":
-                cols = await connection.execute(text("select column_name from information_schema.columns where table_name='classes'"))
-            else:
-                cols = await connection.execute(text("PRAGMA table_info(classes)"))
-                rows = cols.fetchall()
-                names = {r[1] for r in rows}
-                if "school_id" in names:
-                    await connection.execute(text("update classes set school_id = :sid where school_id is null"), {"sid": sid})
-                cols2 = await connection.execute(text("PRAGMA table_info(users)"))
-                names2 = {r[1] for r in cols2.fetchall()}
-                if "school_id" in names2:
-                    await connection.execute(text("update users set school_id = :sid where school_id is null"), {"sid": sid})
-                return
-            names = {r[0] for r in cols.fetchall()}
-        except Exception:
-            return
-        if "school_id" in names:
+        if engine.dialect.name != "postgresql":
+            cols = await connection.execute(text("PRAGMA table_info(classes)"))
+            names = {r[1] for r in cols.fetchall()}
+            if "school_id" not in names:
+                await connection.execute(text("alter table classes add column school_id integer"))
             await connection.execute(text("update classes set school_id = :sid where school_id is null"), {"sid": sid})
-        if engine.dialect.name == "postgresql":
-            cols = await connection.execute(text("select column_name from information_schema.columns where table_name='users'"))
-            names = {r[0] for r in cols.fetchall()}
-            if "school_id" in names:
-                await connection.execute(text("update users set school_id = :sid where school_id is null"), {"sid": sid})
+            cols2 = await connection.execute(text("PRAGMA table_info(users)"))
+            names2 = {r[1] for r in cols2.fetchall()}
+            if "school_id" not in names2:
+                await connection.execute(text("alter table users add column school_id integer"))
+            await connection.execute(text("update users set school_id = :sid where school_id is null"), {"sid": sid})
+            cols3 = await connection.execute(text("PRAGMA table_info(admins)"))
+            names3 = {r[1] for r in cols3.fetchall()}
+            if "school_id" not in names3:
+                await connection.execute(text("alter table admins add column school_id integer"))
+            return
+        cols = await connection.execute(
+            text("select column_name from information_schema.columns where table_name='classes'")
+        )
+        names = {r[0] for r in cols.fetchall()}
+        if "school_id" not in names:
+            await connection.execute(text("alter table classes add column school_id integer"))
+        await connection.execute(text("update classes set school_id = :sid where school_id is null"), {"sid": sid})
+        cols = await connection.execute(
+            text("select column_name from information_schema.columns where table_name='users'")
+        )
+        names = {r[0] for r in cols.fetchall()}
+        if "school_id" not in names:
+            await connection.execute(text("alter table users add column school_id integer"))
+        await connection.execute(text("update users set school_id = :sid where school_id is null"), {"sid": sid})
+        cols = await connection.execute(
+            text("select column_name from information_schema.columns where table_name='admins'")
+        )
+        names = {r[0] for r in cols.fetchall()}
+        if "school_id" not in names:
+            await connection.execute(text("alter table admins add column school_id integer"))
 
 
 async def ensure_schema(*, seed: bool = True) -> None:
