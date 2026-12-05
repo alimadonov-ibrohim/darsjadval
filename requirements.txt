@@ -1,5 +1,8 @@
 aiogram>=3.13,<4
-fastapi>=0.115
+# Vercel runtime'dagi opentelemetry bilan mos bo'lishi uchun telemetriyasi
+# bo'lmagan versiyalarda ushlab turamiz (0.145+ native telemetry get_logger
+# bilan to'qnashadi va barcha so'rovlar 500 qaytaradi).
+fastapi>=0.115,<0.145
 uvicorn[standard]>=0.30
 pydantic>=2.9
 pydantic-settings>=2.5

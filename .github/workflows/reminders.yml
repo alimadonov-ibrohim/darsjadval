@@ -1,8 +1,12 @@
 name: Dars eslatmalari
 
-# Vercel Hobby rejasida har daqiqalik cron yo'q, shuning uchun GitHub Actions
-# har 5 daqiqada eslatma endpointini chaqiradi. Oyna 5 daqiqa: kechikish
-# bo'lsa ham eslatma o'tkazib yuborilmaydi (takror yuborish dedupe bilan).
+# Vercel Hobby rejasida har daqiqalik cron yo'q. GitHub Actions'ning *rejali*
+# ishga tushishi beqaror (kuniga bir necha marta bo'lishi mumkin), shuning
+# uchun job 5 soat 45 daqiqa davomida har daqiqada endpointni o'zi chaqiradi.
+# `concurrency` navbati tufayli joriy job tugashi bilan keyingi run darhol
+# boshlanadi — shu bilan eslatmalar uzluksiz ishlaydi. Oyna 90 soniya:
+# kechikish bo'lsa ham eslatma o'tkazib yuborilmaydi, takror yuborish
+# `notifications.dedupe_key` bilan to'siladi.
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -15,10 +19,18 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    # GitHub'da bitta job uchun maksimum 6 soat. 5h45m ishlaymiz.
+    timeout-minutes: 355
     steps:
-      - name: Eslatmalarni tekshirish
+      - name: Eslatmalarni har daqiqada tekshirish
         run: |
-          curl -sS -m 60 \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "https://darsjadval-nine.vercel.app/api/cron/reminders?window=300"
+          deadline=$(( $(date +%s) + 20700 ))
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            code=$(curl -sS -o /tmp/reminders.json -w "%{http_code}" -m 60 \
+              -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+              "https://darsjadval-nine.vercel.app/api/cron/reminders?window=90" || echo "000")
+            if [ "$code" != "200" ]; then
+              echo "OGOHLANTIRISH: HTTP $code — $(head -c 300 /tmp/reminders.json 2>/dev/null)"
+            fi
+            sleep 55
+          done
