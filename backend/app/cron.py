@@ -158,6 +158,53 @@ async def reminders(request: Request) -> JSONResponse:
     )
 
 
+async def status(request: Request) -> JSONResponse:
+    """Baza holati: "doimiy ishlash" monitoringi uchun qisqa hisobot.
+
+    Faqat ``CRON_SECRET`` bilan himoyalangan; hech qanday shaxsiy ma'lumot
+    (ism, telefon) qaytarmaydi — faqat sanagichlar.
+    """
+    if not _authorized(request):
+        return JSONResponse(status_code=403, content={"ok": False, "error": "forbidden"})
+
+    from sqlalchemy import func, select
+
+    from .db.models import Notification, School, SchoolClass, User
+
+    settings = get_settings()
+    db_session.init_engine(settings.database_url)
+    if settings.auto_create_schema:
+        await db_session.ensure_schema()
+
+    async with db_session.session_scope() as session:
+        users = await session.scalar(select(func.count()).select_from(User))
+        active = await session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(User.is_blocked.is_(False), User.reminders_enabled.is_(True))
+        )
+        with_class = await session.scalar(
+            select(func.count()).select_from(User).where(User.class_name.is_not(None))
+        )
+        classes = await session.scalar(select(func.count()).select_from(SchoolClass))
+        schools = await session.scalar(select(func.count()).select_from(School))
+        notifications = await session.scalar(select(func.count()).select_from(Notification))
+
+    return JSONResponse(
+        status_code=200,
+        content={
+            "ok": True,
+            "db": settings.database_url.split("@")[-1],
+            "users": users,
+            "users_active": active,
+            "users_with_class": with_class,
+            "classes": classes,
+            "schools": schools,
+            "notifications": notifications,
+        },
+    )
+
+
 def attach_cron(app: FastAPI) -> None:
     """Cron endpoint'ini asosiy FastAPI ilovasiga qo'shadi."""
     app.add_api_route(
@@ -180,4 +227,11 @@ def attach_cron(app: FastAPI) -> None:
         methods=["GET", "POST"],
         include_in_schema=False,
         name="quiz_generator_cron",
+    )
+    app.add_api_route(
+        "/api/cron/status",
+        status,
+        methods=["GET"],
+        include_in_schema=False,
+        name="status_cron",
     )
